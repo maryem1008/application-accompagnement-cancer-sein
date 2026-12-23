@@ -1,5 +1,17 @@
 
 
+## Correctif — SMS désactivé par défaut (correctif 7)
+
+`SMS_MODE` vaut désormais `"disabled"` par défaut (au lieu de `"simulated"`). Le mode simulé doit être activé explicitement via la variable d'environnement `SMS_MODE=simulated`. `POST /api/v1/registration/request-code` refuse désormais avec `503` tant qu'aucun mode SMS n'est configuré, au lieu de créer un défi inutilisable.
+
+Test PostgreSQL/API : sans `SMS_MODE` dans l'environnement, une demande d'inscription renvoie `503` et aucun `simulated_code` n'est renvoyé. Les tests d'inscription existants activent désormais explicitement `SMS_MODE=simulated` pour tester les règles métier. Suite complète : 20 tests API et 7 tests de base réussis.
+
+## Correctif — un refus de consentement n'est plus enregistré "Expired"
+
+`POST /api/v1/consents` avec `status="Refused"` ne crée plus aucune ligne dans `consents` (le schéma n'autorise que `Given`, `Withdrawn`, `Expired` ; `Refused` n'en fait pas partie). La réponse indique `consent_status: "Refused"` sans `consent_id`.
+
+Test PostgreSQL/API : un refus ne laisse aucune ligne dans `consents` pour cette finalité, et `GET /api/v1/consents` ne la liste pas. Suite complète : 20 tests API et 7 tests de base réussis.
+
 ## Correctif — rejeu TOTP refusé entre connexions
 
 La migration `009_staff_totp_anti_replay.sql` ajoute `staff.last_totp_counter`. Après validation, le compteur accepté est enregistré avec la consommation du défi, sous verrou transactionnel du défi et du compte; un code déjà consommé ne peut donc pas être rejoué via un nouveau défi de connexion. Le schéma de référence et la documentation MFA sont actualisés.

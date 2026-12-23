@@ -92,6 +92,24 @@ class ApiPostgresTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual([row['consent_id'] for row in response.json()], ['CS-99801'])
 
+    def test_consent_refusal_is_not_recorded(self):
+        refusing_user = str(uuid.uuid4())
+        token = make_token(refusing_user, 'user')
+        headers = {'Authorization': f'Bearer {token}'}
+        response = self.client.post('/api/v1/consents', headers=headers, json={
+            'consent_purpose': 'Survey', 'consent_version': 'v1.0',
+            'status': 'Refused', 'capture_method': 'In-app',
+        })
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['consent_status'], 'Refused')
+        self.assertIsNone(response.json()['consent_id'])
+        with db() as conn:
+            count = conn.execute("SELECT count(*) FROM consents WHERE user_pid=%s", (refusing_user,)).fetchone()[0]
+        self.assertEqual(count, 0)
+        listed = self.client.get('/api/v1/consents', headers=headers)
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(listed.json(), [])
+
     def test_existing_user_can_log_in_with_sms_code(self):
         with patch('backend.app.SMS_MODE', 'simulated'):
             request = self.client.post('/api/v1/sms-login/request-code', json={'phone_number': self.login_phone})
@@ -251,70 +269,84 @@ class ApiPostgresTests(unittest.TestCase):
                     validate_security_configuration()
 
     def test_registration_requires_adult_confirmation(self):
-        response = self.client.post('/api/v1/registration/request-code', json={
-            'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
-            'preferred_language': 'French', 'age_confirmed_18plus': False,
-            'service_consent_given': True, 'service_consent_version': 'v1.0',
-        })
+        with patch('backend.app.SMS_MODE', 'simulated'):
+            response = self.client.post('/api/v1/registration/request-code', json={
+                'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
+                'preferred_language': 'French', 'age_confirmed_18plus': False,
+                'service_consent_given': True, 'service_consent_version': 'v1.0',
+            })
         self.assertEqual(response.status_code, 422)
 
     def test_registration_requires_service_consent_before_sms(self):
         with db() as conn:
             before = conn.execute("SELECT count(*) FROM otp_challenges WHERE phone_hash=%s", (self.registration_hash,)).fetchone()[0]
-        response = self.client.post('/api/v1/registration/request-code', json={
-            'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
-            'preferred_language': 'French', 'age_confirmed_18plus': True,
-            'service_consent_given': False, 'service_consent_version': 'v1.0',
-        })
+        with patch('backend.app.SMS_MODE', 'simulated'):
+            response = self.client.post('/api/v1/registration/request-code', json={
+                'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
+                'preferred_language': 'French', 'age_confirmed_18plus': True,
+                'service_consent_given': False, 'service_consent_version': 'v1.0',
+            })
         self.assertEqual(response.status_code, 422)
         with db() as conn:
             after = conn.execute("SELECT count(*) FROM otp_challenges WHERE phone_hash=%s", (self.registration_hash,)).fetchone()[0]
         self.assertEqual(after, before)
 
-    def test_registration_sms_is_expiring_limited_and_encrypts_phone(self):
-        request = self.client.post('/api/v1/registration/request-code', json={
+    def test_registration_disabled_by_default_rejects_request(self):
+        response = self.client.post('/api/v1/registration/request-code', json={
             'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
             'preferred_language': 'French', 'age_confirmed_18plus': True,
-            'service_consent_given': True, 'service_consent_version': 'v2.1',
-        })
-        self.assertEqual(request.status_code, 200)
-        challenge = request.json()
-        self.assertIn('simulated_code', challenge)
-        self.assertNotIn(self.registration_phone, request.text)
-        with db() as conn:
-            row = conn.execute("SELECT code_hash,phone_hash FROM otp_challenges WHERE challenge_id=%s", (challenge['challenge_id'],)).fetchone()
-            self.assertEqual(row[0], hashlib.sha256(challenge['simulated_code'].encode()).hexdigest())
-            self.assertEqual(row[1], self.registration_hash)
-            encrypted = conn.execute("SELECT phone_number_encrypted FROM registration_challenges WHERE challenge_id=%s", (challenge['challenge_id'],)).fetchone()[0]
-        self.assertNotEqual(encrypted, self.registration_phone.encode())
-        for attempt in range(4):
-            response = self.client.post('/api/v1/registration/verify-code', json={'challenge_id': challenge['challenge_id'], 'code': '000000'})
-            self.assertEqual(response.status_code, 401, attempt)
-        response = self.client.post('/api/v1/registration/verify-code', json={'challenge_id': challenge['challenge_id'], 'code': '000000'})
-        self.assertEqual(response.status_code, 429)
-
-    def test_registration_expired_code_is_rejected(self):
-        request = self.client.post('/api/v1/registration/request-code', json={
-            'phone_number': self.registration_phone, 'age_band': '30–39', 'governorate': 'TN-12',
-            'preferred_language': 'MSA', 'age_confirmed_18plus': True,
             'service_consent_given': True, 'service_consent_version': 'v1.0',
         })
-        challenge_id = request.json()['challenge_id']
-        with db() as conn:
-            conn.execute("UPDATE otp_challenges SET expires_at=now() - interval '1 second' WHERE challenge_id=%s", (challenge_id,))
-        response = self.client.post('/api/v1/registration/verify-code', json={'challenge_id': challenge_id, 'code': request.json()['simulated_code']})
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn('simulated_code', response.text)
+
+    def test_registration_sms_is_expiring_limited_and_encrypts_phone(self):
+        with patch('backend.app.SMS_MODE', 'simulated'):
+            request = self.client.post('/api/v1/registration/request-code', json={
+                'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
+                'preferred_language': 'French', 'age_confirmed_18plus': True,
+                'service_consent_given': True, 'service_consent_version': 'v2.1',
+            })
+            self.assertEqual(request.status_code, 200)
+            challenge = request.json()
+            self.assertIn('simulated_code', challenge)
+            self.assertNotIn(self.registration_phone, request.text)
+            with db() as conn:
+                row = conn.execute("SELECT code_hash,phone_hash FROM otp_challenges WHERE challenge_id=%s", (challenge['challenge_id'],)).fetchone()
+                self.assertEqual(row[0], hashlib.sha256(challenge['simulated_code'].encode()).hexdigest())
+                self.assertEqual(row[1], self.registration_hash)
+                encrypted = conn.execute("SELECT phone_number_encrypted FROM registration_challenges WHERE challenge_id=%s", (challenge['challenge_id'],)).fetchone()[0]
+            self.assertNotEqual(encrypted, self.registration_phone.encode())
+            for attempt in range(4):
+                response = self.client.post('/api/v1/registration/verify-code', json={'challenge_id': challenge['challenge_id'], 'code': '000000'})
+                self.assertEqual(response.status_code, 401, attempt)
+            response = self.client.post('/api/v1/registration/verify-code', json={'challenge_id': challenge['challenge_id'], 'code': '000000'})
+            self.assertEqual(response.status_code, 429)
+
+    def test_registration_expired_code_is_rejected(self):
+        with patch('backend.app.SMS_MODE', 'simulated'):
+            request = self.client.post('/api/v1/registration/request-code', json={
+                'phone_number': self.registration_phone, 'age_band': '30–39', 'governorate': 'TN-12',
+                'preferred_language': 'MSA', 'age_confirmed_18plus': True,
+                'service_consent_given': True, 'service_consent_version': 'v1.0',
+            })
+            challenge_id = request.json()['challenge_id']
+            with db() as conn:
+                conn.execute("UPDATE otp_challenges SET expires_at=now() - interval '1 second' WHERE challenge_id=%s", (challenge_id,))
+            response = self.client.post('/api/v1/registration/verify-code', json={'challenge_id': challenge_id, 'code': request.json()['simulated_code']})
         self.assertEqual(response.status_code, 401)
 
     def test_registration_records_service_consent_after_sms_verification(self):
-        request = self.client.post('/api/v1/registration/request-code', json={
-            'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
-            'preferred_language': 'French', 'age_confirmed_18plus': True,
-            'service_consent_given': True, 'service_consent_version': 'v3.2',
-        })
-        self.assertEqual(request.status_code, 200)
-        verify = self.client.post('/api/v1/registration/verify-code', json={
-            'challenge_id': request.json()['challenge_id'], 'code': request.json()['simulated_code'],
-        })
+        with patch('backend.app.SMS_MODE', 'simulated'):
+            request = self.client.post('/api/v1/registration/request-code', json={
+                'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
+                'preferred_language': 'French', 'age_confirmed_18plus': True,
+                'service_consent_given': True, 'service_consent_version': 'v3.2',
+            })
+            self.assertEqual(request.status_code, 200)
+            verify = self.client.post('/api/v1/registration/verify-code', json={
+                'challenge_id': request.json()['challenge_id'], 'code': request.json()['simulated_code'],
+            })
         self.assertEqual(verify.status_code, 201)
         with db() as conn:
             self.assertEqual(conn.execute("SELECT phone_hash FROM identities WHERE user_pid=%s", (verify.json()['user_pid'],)).fetchone()[0], self.registration_hash)

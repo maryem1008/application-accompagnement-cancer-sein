@@ -31,7 +31,7 @@ TOTP_CHALLENGE_MINUTES = 5
 TOTP_MAX_ATTEMPTS = 5
 SMS_CHALLENGE_MINUTES = 5
 SMS_MAX_ATTEMPTS = 5
-SMS_MODE = os.getenv("SMS_MODE", "simulated")
+SMS_MODE = os.getenv("SMS_MODE", "disabled")
 DEMO_MODE = os.getenv("DEMO_MODE", "false").strip().lower() == "true"
 
 app = FastAPI(title="Application cancer du sein API", version="0.1.0")
@@ -322,6 +322,8 @@ def update_profile(body: ProfileUpdate, user: dict = Depends(current_user)) -> d
 
 @app.post("/api/v1/registration/request-code")
 def request_registration_code(body: RegistrationRequest) -> dict:
+    if SMS_MODE != "simulated":
+        raise HTTPException(status_code=503, detail="SMS delivery is not configured")
     if not body.age_confirmed_18plus:
         raise HTTPException(status_code=422, detail="Age confirmation required")
     if not body.service_consent_given:
@@ -527,14 +529,12 @@ def list_consents(user: dict = Depends(current_user)) -> list[dict]:
 @app.post("/api/v1/consents", status_code=201)
 def create_consent(body: ConsentCreate, user: dict = Depends(current_user)) -> dict:
     if body.status == "Refused":
-        status_value = "Expired"
-    else:
-        status_value = "Given"
+        return {"consent_id": None, "consent_status": "Refused"}
     with db() as conn:
         next_id = conn.execute("SELECT 'CS-' || lpad((coalesce(max(substring(consent_id from 4)::int),0)+1)::text,5,'0') FROM consents").fetchone()[0]
         row = conn.execute(
-            "INSERT INTO consents (consent_id,user_pid,consent_purpose,consent_version,consent_status,given_at,capture_method) VALUES (%s,%s,%s,%s,%s,now(),%s) RETURNING consent_id, consent_status",
-            (next_id, user["user_pid"], body.consent_purpose, body.consent_version, status_value, body.capture_method),
+            "INSERT INTO consents (consent_id,user_pid,consent_purpose,consent_version,consent_status,given_at,capture_method) VALUES (%s,%s,%s,%s,'Given',now(),%s) RETURNING consent_id, consent_status",
+            (next_id, user["user_pid"], body.consent_purpose, body.consent_version, body.capture_method),
         ).fetchone()
     return {"consent_id": row[0], "consent_status": row[1]}
 
