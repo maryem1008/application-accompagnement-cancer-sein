@@ -1,5 +1,11 @@
 
 
+## Correctif — HMAC obligatoire pour `phone_hash`
+
+L’inscription et la connexion SMS stockent désormais un HMAC-SHA-256 du numéro normalisé sous `PHONE_HASH_HMAC_KEY`, obligatoire (minimum 32 octets) au démarrage. Les anciennes empreintes SHA-256 d’une identité sont converties lors de sa prochaine demande SMS; les défis d’inscription préexistants sont recalculés à la validation depuis le numéro chiffré. Le générateur et le snapshot des fixtures utilisent des empreintes HMAC et des numéros chiffrés avec des clés d’environnement; aucune clé ni numéro fictif en clair n’est commité.
+
+Tests PostgreSQL/API : HMAC vérifié en inscription et en reconnexion, conversion d’un compte legacy testée, refus si la clé est absente; suites complètes réussies : 17 tests API et 7 tests de base. La même suite confirme aussi les correctifs 1 à 3 : fiche fictive étiquetée en démo, connexion SMS de compte existant, consentement service obligatoire et enregistré.
+
 ## Correctif — catalogues santé fermés et provisoires
 
 Le parcours (`care_phase`) et les effets secondaires (`side_effects`) sont limités côté API à des catalogues fermés dont chaque libellé porte `PROVISOIRE`. La migration `008_provisional_health_catalogs.sql` ajoute également des contraintes PostgreSQL; la colonne `side_effect` passe à `VARCHAR(40)` pour les libellés plus longs. Le document technique précise que les catalogues AT-007 et AT-073 restent à valider.

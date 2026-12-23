@@ -1,6 +1,7 @@
 import os
 import base64
 import hashlib
+import hmac
 import secrets
 import uuid
 import unittest
@@ -15,8 +16,13 @@ os.environ.setdefault("DATABASE_URL", "postgresql://postgres@localhost/cancer_se
 os.environ.setdefault("JWT_SECRET", "test-only-api-secret-32-bytes-minimum")
 os.environ.setdefault("TOTP_ENCRYPTION_KEY", Fernet.generate_key().decode())
 os.environ.setdefault("PII_ENCRYPTION_KEY", Fernet.generate_key().decode())
+os.environ.setdefault("PHONE_HASH_HMAC_KEY", "test-only-phone-hmac-key-32-bytes")
 
-from backend.app import app, db, encrypt_totp_secret, make_token, password_hasher, totp_code, validate_security_configuration
+
+def expected_phone_hash(phone_number):
+    return hmac.new(os.environ["PHONE_HASH_HMAC_KEY"].encode(), phone_number.encode(), hashlib.sha256).hexdigest()
+
+from backend.app import app, db, encrypt_phone_number, encrypt_totp_secret, make_token, password_hasher, totp_code, validate_security_configuration
 
 
 class ApiPostgresTests(unittest.TestCase):
@@ -31,20 +37,23 @@ class ApiPostgresTests(unittest.TestCase):
         cls.mfa_staff = "TS-08"
         cls.totp_secret = base64.b32encode(os.urandom(10)).decode().rstrip("=")
         cls.registration_phone = "+2169" + str(secrets.randbelow(10_000_000)).zfill(7)
-        cls.registration_hash = hashlib.sha256(cls.registration_phone.encode()).hexdigest()
+        cls.registration_hash = expected_phone_hash(cls.registration_phone)
         cls.login_phone = "+2169" + str(secrets.randbelow(10_000_000)).zfill(7)
-        cls.login_hash = hashlib.sha256(cls.login_phone.encode()).hexdigest()
+        cls.login_hash = expected_phone_hash(cls.login_phone)
+        cls.login_legacy_hash = hashlib.sha256(cls.login_phone.encode()).hexdigest()
+        cls.user1_hash = expected_phone_hash("+216900000001")
+        cls.user2_hash = expected_phone_hash("+216900000002")
         with db() as conn:
             conn.execute("DELETE FROM data_requests WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM consents WHERE consent_id='CS-99801'")
             conn.execute("DELETE FROM kb_items WHERE content_id IN ('KB-9987','KB-9988','KB-9989','KB-9990')")
-            conn.execute("DELETE FROM users WHERE user_pid IN (SELECT user_pid FROM identities WHERE phone_hash IN (%s,%s,%s))", ('c'*64,'d'*64,cls.login_hash))
+            conn.execute("DELETE FROM users WHERE user_pid IN (SELECT user_pid FROM identities WHERE phone_hash IN (%s,%s,%s,%s))", (cls.user1_hash,cls.user2_hash,cls.login_hash,cls.login_legacy_hash))
             conn.execute("DELETE FROM totp_challenges WHERE staff_id IN (%s,%s)", (cls.staff, cls.mfa_staff))
             conn.execute("DELETE FROM staff WHERE staff_id IN (%s,%s)", (cls.staff, cls.mfa_staff))
             conn.execute("INSERT INTO users (user_pid,age_band,governorate,preferred_language,age_confirmed_18plus) VALUES (%s,'30–39','TN-11','French',TRUE),(%s,'40–49','TN-12','MSA',TRUE),(%s,'30–39','TN-11','French',TRUE)", (cls.user1, cls.user2, cls.profile_user))
-            conn.execute("INSERT INTO identities (user_pid,phone_number_encrypted,phone_hash) VALUES (%s,decode('00','hex'),%s),(%s,decode('00','hex'),%s)", (cls.user1,'c'*64,cls.user2,'d'*64))
+            conn.execute("INSERT INTO identities (user_pid,phone_number_encrypted,phone_hash) VALUES (%s,%s,%s),(%s,%s,%s)", (cls.user1,encrypt_phone_number("+216900000001"),cls.user1_hash,cls.user2,encrypt_phone_number("+216900000002"),cls.user2_hash))
             conn.execute("INSERT INTO users (user_pid,age_band,governorate,preferred_language,age_confirmed_18plus) VALUES (%s,'18–29','TN-11','French',TRUE)", (cls.login_user,))
-            conn.execute("INSERT INTO identities (user_pid,phone_number_encrypted,phone_hash) VALUES (%s,decode('00','hex'),%s)", (cls.login_user,cls.login_hash))
+            conn.execute("INSERT INTO identities (user_pid,phone_number_encrypted,phone_hash) VALUES (%s,%s,%s)", (cls.login_user,encrypt_phone_number(cls.login_phone),cls.login_legacy_hash))
             conn.execute("INSERT INTO staff (staff_id,login,password_hash,role,mfa_enabled) VALUES (%s,%s,%s,'Data steward',FALSE)", (cls.staff,'test.data.steward@example.invalid', password_hasher.hash('correct-password')))
             conn.execute("INSERT INTO staff (staff_id,login,password_hash,role,totp_secret_encrypted,mfa_enabled) VALUES (%s,%s,%s,'Data steward',%s,TRUE)", (cls.mfa_staff,'test.mfa.steward@example.invalid', password_hasher.hash('correct-password'), encrypt_totp_secret(cls.totp_secret)))
             conn.execute("INSERT INTO consents (consent_id,user_pid,consent_purpose,consent_version,consent_status,given_at,capture_method) VALUES ('CS-99801',%s,'Service use','v1.0','Given',now(),'In-app')", (cls.user1,))
@@ -90,6 +99,9 @@ class ApiPostgresTests(unittest.TestCase):
             challenge = request.json()
             self.assertIn('simulated_code', challenge)
             self.assertNotIn(self.login_phone, request.text)
+            with db() as conn:
+                self.assertEqual(conn.execute("SELECT phone_hash FROM otp_challenges WHERE challenge_id=%s", (challenge['challenge_id'],)).fetchone()[0], self.login_hash)
+                self.assertEqual(conn.execute("SELECT phone_hash FROM identities WHERE user_pid=%s", (self.login_user,)).fetchone()[0], self.login_hash)
             response = self.client.post('/api/v1/sms-login/verify-code', json={
                 'challenge_id': challenge['challenge_id'], 'code': challenge['simulated_code'],
             })
@@ -233,7 +245,7 @@ class ApiPostgresTests(unittest.TestCase):
         self.assertEqual(forbidden_field.status_code, 422)
 
     def test_startup_rejects_missing_required_secrets(self):
-        for setting in ('JWT_SECRET', 'TOTP_ENCRYPTION_KEY', 'PII_ENCRYPTION_KEY'):
+        for setting in ('JWT_SECRET', 'TOTP_ENCRYPTION_KEY', 'PII_ENCRYPTION_KEY', 'PHONE_HASH_HMAC_KEY'):
             with self.subTest(setting=setting), patch(f'backend.app.{setting}', None):
                 with self.assertRaises(RuntimeError):
                     validate_security_configuration()
@@ -270,8 +282,9 @@ class ApiPostgresTests(unittest.TestCase):
         self.assertIn('simulated_code', challenge)
         self.assertNotIn(self.registration_phone, request.text)
         with db() as conn:
-            row = conn.execute("SELECT code_hash FROM otp_challenges WHERE challenge_id=%s", (challenge['challenge_id'],)).fetchone()
+            row = conn.execute("SELECT code_hash,phone_hash FROM otp_challenges WHERE challenge_id=%s", (challenge['challenge_id'],)).fetchone()
             self.assertEqual(row[0], hashlib.sha256(challenge['simulated_code'].encode()).hexdigest())
+            self.assertEqual(row[1], self.registration_hash)
             encrypted = conn.execute("SELECT phone_number_encrypted FROM registration_challenges WHERE challenge_id=%s", (challenge['challenge_id'],)).fetchone()[0]
         self.assertNotEqual(encrypted, self.registration_phone.encode())
         for attempt in range(4):
@@ -303,6 +316,8 @@ class ApiPostgresTests(unittest.TestCase):
             'challenge_id': request.json()['challenge_id'], 'code': request.json()['simulated_code'],
         })
         self.assertEqual(verify.status_code, 201)
+        with db() as conn:
+            self.assertEqual(conn.execute("SELECT phone_hash FROM identities WHERE user_pid=%s", (verify.json()['user_pid'],)).fetchone()[0], self.registration_hash)
         consents = self.client.get('/api/v1/consents', headers={
             'Authorization': f"Bearer {verify.json()['access_token']}",
         })

@@ -56,8 +56,6 @@ END $$;
 
 INSERT INTO users (user_pid, age_band, governorate, preferred_language, age_confirmed_18plus)
 VALUES ('00000000-0000-0000-0000-000000000002', '30–39', 'TN-11', 'French', TRUE);
-INSERT INTO identities (user_pid, phone_number_encrypted, phone_hash)
-VALUES ('00000000-0000-0000-0000-000000000002', decode('00','hex'), repeat('a',64));
 INSERT INTO consents (consent_id,user_pid,consent_purpose,consent_version,consent_status,given_at,capture_method)
 VALUES ('CS-99999','00000000-0000-0000-0000-000000000002','Service use','v1.0','Given',now(),'In-app');
 INSERT INTO health_profiles (user_pid,cancer_type,care_phase,diagnosis_period_band,facility_type,health_consent_version)

@@ -26,6 +26,7 @@ JWT_ALGORITHM = "HS256"
 JWT_MINUTES = int(os.getenv("JWT_MINUTES", "30"))
 TOTP_ENCRYPTION_KEY = os.getenv("TOTP_ENCRYPTION_KEY")
 PII_ENCRYPTION_KEY = os.getenv("PII_ENCRYPTION_KEY")
+PHONE_HASH_HMAC_KEY = os.getenv("PHONE_HASH_HMAC_KEY")
 TOTP_CHALLENGE_MINUTES = 5
 TOTP_MAX_ATTEMPTS = 5
 SMS_CHALLENGE_MINUTES = 5
@@ -81,11 +82,38 @@ def encrypt_phone_number(phone_number: str) -> bytes:
     return _pii_fernet().encrypt(phone_number.encode("utf-8"))
 
 
+def decrypt_phone_number(encrypted_phone_number: bytes) -> str:
+    try:
+        return _pii_fernet().decrypt(bytes(encrypted_phone_number)).decode("utf-8")
+    except (InvalidToken, UnicodeDecodeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Phone identity is not available") from exc
+
+
 def normalize_phone_number(phone_number: str) -> str:
     normalized = phone_number.strip().replace(" ", "").replace("-", "")
     if not normalized.startswith("+") or not normalized[1:].isdigit() or len(normalized) < 8:
         raise HTTPException(status_code=422, detail="Invalid phone number")
     return normalized
+
+
+def hash_phone_number(phone_number: str) -> str:
+    if not PHONE_HASH_HMAC_KEY or len(PHONE_HASH_HMAC_KEY.encode("utf-8")) < 32:
+        raise RuntimeError("PHONE_HASH_HMAC_KEY must be configured with at least 32 bytes")
+    return hmac.new(PHONE_HASH_HMAC_KEY.encode("utf-8"), phone_number.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def upgrade_legacy_phone_hash(conn: psycopg.Connection, phone_number: str) -> str:
+    current_hash = hash_phone_number(phone_number)
+    legacy_hash = hashlib.sha256(phone_number.encode("utf-8")).hexdigest()
+    matches = conn.execute(
+        "SELECT user_pid,phone_hash FROM identities WHERE phone_hash IN (%s,%s) FOR UPDATE",
+        (current_hash, legacy_hash),
+    ).fetchall()
+    if len(matches) > 1:
+        raise HTTPException(status_code=409, detail="Phone identity conflict requires reconciliation")
+    if matches and matches[0][1].strip() == legacy_hash:
+        conn.execute("UPDATE identities SET phone_hash=%s WHERE user_pid=%s", (current_hash, matches[0][0]))
+    return current_hash
 
 
 def encrypt_totp_secret(secret: str) -> bytes:
@@ -244,6 +272,8 @@ def validate_security_configuration() -> None:
         raise RuntimeError("JWT_SECRET must be configured with at least 32 bytes")
     _fernet()
     _pii_fernet()
+    if not PHONE_HASH_HMAC_KEY or len(PHONE_HASH_HMAC_KEY.encode("utf-8")) < 32:
+        raise RuntimeError("PHONE_HASH_HMAC_KEY must be configured with at least 32 bytes")
 
 
 @app.get("/health")
@@ -289,9 +319,9 @@ def request_registration_code(body: RegistrationRequest) -> dict:
     if not body.service_consent_given:
         raise HTTPException(status_code=422, detail="Service consent is required")
     phone_number = normalize_phone_number(body.phone_number)
-    phone_hash = hashlib.sha256(phone_number.encode("utf-8")).hexdigest()
     code = f"{secrets.randbelow(1_000_000):06d}"
     with db() as conn:
+        phone_hash = upgrade_legacy_phone_hash(conn, phone_number)
         challenge = conn.execute(
             "INSERT INTO otp_challenges (phone_hash, code_hash, mode, expires_at) "
             "VALUES (%s,%s,%s,now() + (%s * interval '1 minute')) RETURNING challenge_id, expires_at",
@@ -330,7 +360,11 @@ def verify_registration_code(body: RegistrationVerify) -> dict:
             if attempts >= SMS_MAX_ATTEMPTS:
                 raise HTTPException(status_code=429, detail="Too many invalid SMS attempts")
             raise HTTPException(status_code=401, detail="Invalid SMS code")
-        if conn.execute("SELECT 1 FROM identities WHERE phone_hash=%s", (challenge[1],)).fetchone():
+        phone_number = normalize_phone_number(decrypt_phone_number(challenge[6]))
+        phone_hash = upgrade_legacy_phone_hash(conn, phone_number)
+        if challenge[1].strip() != phone_hash:
+            conn.execute("UPDATE otp_challenges SET phone_hash=%s WHERE challenge_id=%s", (phone_hash, body.challenge_id))
+        if conn.execute("SELECT 1 FROM identities WHERE phone_hash=%s", (phone_hash,)).fetchone():
             raise HTTPException(status_code=409, detail="Phone number already registered")
         user = conn.execute(
             "INSERT INTO users (age_band,governorate,preferred_language,age_confirmed_18plus) "
@@ -339,7 +373,7 @@ def verify_registration_code(body: RegistrationVerify) -> dict:
         ).fetchone()
         conn.execute(
             "INSERT INTO identities (user_pid,phone_number_encrypted,phone_hash) VALUES (%s,%s,%s)",
-            (user[0], challenge[6], challenge[1]),
+            (user[0], challenge[6], phone_hash),
         )
         consent_id = conn.execute(
             "SELECT 'CS-' || lpad((coalesce(max(substring(consent_id from 4)::int),0)+1)::text,5,'0') FROM consents"
@@ -358,9 +392,9 @@ def request_sms_login_code(body: SmsLoginRequest) -> dict:
     if SMS_MODE != "simulated":
         raise HTTPException(status_code=503, detail="SMS delivery is not configured")
     phone_number = normalize_phone_number(body.phone_number)
-    phone_hash = hashlib.sha256(phone_number.encode("utf-8")).hexdigest()
     code = f"{secrets.randbelow(1_000_000):06d}"
     with db() as conn:
+        phone_hash = upgrade_legacy_phone_hash(conn, phone_number)
         challenge = conn.execute(
             "INSERT INTO otp_challenges (phone_hash,code_hash,mode,expires_at) "
             "VALUES (%s,%s,'simulated',now() + (%s * interval '1 minute')) "
@@ -394,9 +428,14 @@ def verify_sms_login_code(body: RegistrationVerify) -> dict:
                 raise HTTPException(status_code=429, detail="Too many invalid SMS attempts")
             raise HTTPException(status_code=401, detail="Invalid SMS code")
         account = conn.execute(
-            "SELECT user_pid FROM identities WHERE phone_hash=%s",
+            "SELECT user_pid,phone_number_encrypted FROM identities WHERE phone_hash=%s FOR UPDATE",
             (challenge[1],),
         ).fetchone()
+        if account:
+            phone_number = normalize_phone_number(decrypt_phone_number(account[1]))
+            phone_hash = upgrade_legacy_phone_hash(conn, phone_number)
+            if challenge[1].strip() != phone_hash:
+                conn.execute("UPDATE otp_challenges SET phone_hash=%s WHERE challenge_id=%s", (phone_hash, body.challenge_id))
         conn.execute("UPDATE otp_challenges SET consumed_at=now() WHERE challenge_id=%s", (body.challenge_id,))
         if account:
             user_pid = str(account[0])
