@@ -161,6 +161,10 @@ class RegistrationVerify(BaseModel):
     code: str = Field(pattern=r"^[0-9]{6}$")
 
 
+class SmsLoginRequest(BaseModel):
+    phone_number: str
+
+
 class TotpVerify(BaseModel):
     code: str = Field(pattern=r"^[0-9]{6}$")
 
@@ -308,6 +312,58 @@ def verify_registration_code(body: RegistrationVerify) -> dict:
         )
         conn.execute("UPDATE otp_challenges SET consumed_at=now() WHERE challenge_id=%s", (body.challenge_id,))
     return {"user_pid": str(user[0]), "access_token": make_token(str(user[0]), "user"), "token_type": "bearer"}
+
+
+@app.post("/api/v1/sms-login/request-code")
+def request_sms_login_code(body: SmsLoginRequest) -> dict:
+    if SMS_MODE != "simulated":
+        raise HTTPException(status_code=503, detail="SMS delivery is not configured")
+    phone_number = normalize_phone_number(body.phone_number)
+    phone_hash = hashlib.sha256(phone_number.encode("utf-8")).hexdigest()
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    with db() as conn:
+        challenge = conn.execute(
+            "INSERT INTO otp_challenges (phone_hash,code_hash,mode,expires_at) "
+            "VALUES (%s,%s,'simulated',now() + (%s * interval '1 minute')) "
+            "RETURNING challenge_id,expires_at",
+            (phone_hash, hashlib.sha256(code.encode("ascii")).hexdigest(), SMS_CHALLENGE_MINUTES),
+        ).fetchone()
+    return {"challenge_id": str(challenge[0]), "expires_at": challenge[1], "simulated_code": code}
+
+
+@app.post("/api/v1/sms-login/verify-code")
+def verify_sms_login_code(body: RegistrationVerify) -> dict:
+    user_pid = None
+    with db() as conn:
+        challenge = conn.execute(
+            "SELECT challenge_id,phone_hash,code_hash,expires_at,attempts,consumed_at,mode "
+            "FROM otp_challenges WHERE challenge_id=%s::uuid FOR UPDATE",
+            (body.challenge_id,),
+        ).fetchone()
+        if not challenge or challenge[5] is not None or challenge[3] <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=401, detail="Invalid or expired SMS challenge")
+        if challenge[6] != "simulated":
+            raise HTTPException(status_code=401, detail="Invalid SMS challenge")
+        if challenge[4] >= SMS_MAX_ATTEMPTS:
+            raise HTTPException(status_code=429, detail="Too many invalid SMS attempts")
+        code_hash = hashlib.sha256(body.code.encode("ascii")).hexdigest()
+        if not hmac.compare_digest(code_hash, challenge[2]):
+            attempts = challenge[4] + 1
+            conn.execute("UPDATE otp_challenges SET attempts=%s WHERE challenge_id=%s", (attempts, body.challenge_id))
+            conn.commit()
+            if attempts >= SMS_MAX_ATTEMPTS:
+                raise HTTPException(status_code=429, detail="Too many invalid SMS attempts")
+            raise HTTPException(status_code=401, detail="Invalid SMS code")
+        account = conn.execute(
+            "SELECT user_pid FROM identities WHERE phone_hash=%s",
+            (challenge[1],),
+        ).fetchone()
+        conn.execute("UPDATE otp_challenges SET consumed_at=now() WHERE challenge_id=%s", (body.challenge_id,))
+        if account:
+            user_pid = str(account[0])
+    if not user_pid:
+        raise HTTPException(status_code=401, detail="Invalid SMS credentials")
+    return {"user_pid": user_pid, "access_token": make_token(user_pid, "user"), "token_type": "bearer"}
 
 
 @app.post("/api/v1/staff-auth/login")

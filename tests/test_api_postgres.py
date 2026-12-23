@@ -26,20 +26,25 @@ class ApiPostgresTests(unittest.TestCase):
         cls.user1 = str(uuid.uuid4())
         cls.user2 = str(uuid.uuid4())
         cls.profile_user = str(uuid.uuid4())
+        cls.login_user = str(uuid.uuid4())
         cls.staff = "TS-07"
         cls.mfa_staff = "TS-08"
         cls.totp_secret = base64.b32encode(os.urandom(10)).decode().rstrip("=")
         cls.registration_phone = "+2169" + str(secrets.randbelow(10_000_000)).zfill(7)
         cls.registration_hash = hashlib.sha256(cls.registration_phone.encode()).hexdigest()
+        cls.login_phone = "+2169" + str(secrets.randbelow(10_000_000)).zfill(7)
+        cls.login_hash = hashlib.sha256(cls.login_phone.encode()).hexdigest()
         with db() as conn:
             conn.execute("DELETE FROM data_requests WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM consents WHERE consent_id='CS-99801'")
             conn.execute("DELETE FROM kb_items WHERE content_id IN ('KB-9987','KB-9988','KB-9989','KB-9990')")
-            conn.execute("DELETE FROM users WHERE user_pid IN (SELECT user_pid FROM identities WHERE phone_hash IN (%s,%s))", ('c'*64,'d'*64))
+            conn.execute("DELETE FROM users WHERE user_pid IN (SELECT user_pid FROM identities WHERE phone_hash IN (%s,%s,%s))", ('c'*64,'d'*64,cls.login_hash))
             conn.execute("DELETE FROM totp_challenges WHERE staff_id IN (%s,%s)", (cls.staff, cls.mfa_staff))
             conn.execute("DELETE FROM staff WHERE staff_id IN (%s,%s)", (cls.staff, cls.mfa_staff))
             conn.execute("INSERT INTO users (user_pid,age_band,governorate,preferred_language,age_confirmed_18plus) VALUES (%s,'30–39','TN-11','French',TRUE),(%s,'40–49','TN-12','MSA',TRUE),(%s,'30–39','TN-11','French',TRUE)", (cls.user1, cls.user2, cls.profile_user))
             conn.execute("INSERT INTO identities (user_pid,phone_number_encrypted,phone_hash) VALUES (%s,decode('00','hex'),%s),(%s,decode('00','hex'),%s)", (cls.user1,'c'*64,cls.user2,'d'*64))
+            conn.execute("INSERT INTO users (user_pid,age_band,governorate,preferred_language,age_confirmed_18plus) VALUES (%s,'18–29','TN-11','French',TRUE)", (cls.login_user,))
+            conn.execute("INSERT INTO identities (user_pid,phone_number_encrypted,phone_hash) VALUES (%s,decode('00','hex'),%s)", (cls.login_user,cls.login_hash))
             conn.execute("INSERT INTO staff (staff_id,login,password_hash,role,mfa_enabled) VALUES (%s,%s,%s,'Data steward',FALSE)", (cls.staff,'test.data.steward@example.invalid', password_hasher.hash('correct-password')))
             conn.execute("INSERT INTO staff (staff_id,login,password_hash,role,totp_secret_encrypted,mfa_enabled) VALUES (%s,%s,%s,'Data steward',%s,TRUE)", (cls.mfa_staff,'test.mfa.steward@example.invalid', password_hasher.hash('correct-password'), encrypt_totp_secret(cls.totp_secret)))
             conn.execute("INSERT INTO consents (consent_id,user_pid,consent_purpose,consent_version,consent_status,given_at,capture_method) VALUES ('CS-99801',%s,'Service use','v1.0','Given',now(),'In-app')", (cls.user1,))
@@ -55,12 +60,12 @@ class ApiPostgresTests(unittest.TestCase):
     def tearDownClass(cls):
         with db() as conn:
             conn.execute("DELETE FROM kb_items WHERE content_id IN ('KB-9987','KB-9988','KB-9989','KB-9990')")
-            conn.execute("DELETE FROM consents WHERE consent_id='CS-99801' OR user_pid IN (%s,%s,%s)", (cls.user1, cls.user2, cls.profile_user))
-            conn.execute("DELETE FROM users WHERE user_pid IN (%s,%s,%s)", (cls.user1, cls.user2, cls.profile_user))
+            conn.execute("DELETE FROM consents WHERE consent_id='CS-99801' OR user_pid IN (%s,%s,%s,%s)", (cls.user1, cls.user2, cls.profile_user, cls.login_user))
+            conn.execute("DELETE FROM users WHERE user_pid IN (%s,%s,%s,%s)", (cls.user1, cls.user2, cls.profile_user, cls.login_user))
             conn.execute("UPDATE data_requests SET handled_by=NULL WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM data_requests WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM totp_challenges WHERE staff_id=%s", (cls.mfa_staff,))
-            conn.execute("DELETE FROM otp_challenges WHERE phone_hash=%s", (cls.registration_hash,))
+            conn.execute("DELETE FROM otp_challenges WHERE phone_hash IN (%s,%s)", (cls.registration_hash, cls.login_hash))
             conn.execute("DELETE FROM users WHERE user_pid IN (SELECT user_pid FROM identities WHERE phone_hash=%s)", (cls.registration_hash,))
             conn.execute("DELETE FROM staff WHERE staff_id=%s", (cls.staff,))
             conn.execute("DELETE FROM staff WHERE staff_id=%s", (cls.mfa_staff,))
@@ -77,6 +82,28 @@ class ApiPostgresTests(unittest.TestCase):
         response = self.client.get('/api/v1/consents', headers={'Authorization':f'Bearer {token}'})
         self.assertEqual(response.status_code, 200)
         self.assertEqual([row['consent_id'] for row in response.json()], ['CS-99801'])
+
+    def test_existing_user_can_log_in_with_sms_code(self):
+        with patch('backend.app.SMS_MODE', 'simulated'):
+            request = self.client.post('/api/v1/sms-login/request-code', json={'phone_number': self.login_phone})
+            self.assertEqual(request.status_code, 200)
+            challenge = request.json()
+            self.assertIn('simulated_code', challenge)
+            self.assertNotIn(self.login_phone, request.text)
+            response = self.client.post('/api/v1/sms-login/verify-code', json={
+                'challenge_id': challenge['challenge_id'], 'code': challenge['simulated_code'],
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['user_pid'], self.login_user)
+        profile = self.client.get('/api/v1/profile', headers={
+            'Authorization': f"Bearer {response.json()['access_token']}",
+        })
+        self.assertEqual(profile.status_code, 200)
+        self.assertEqual(profile.json()['user_pid'], self.login_user)
+        replay = self.client.post('/api/v1/sms-login/verify-code', json={
+            'challenge_id': challenge['challenge_id'], 'code': challenge['simulated_code'],
+        })
+        self.assertEqual(replay.status_code, 401)
 
     def test_health_and_staff_tokens_cannot_cross_roles(self):
         staff_token = make_token(self.staff, 'staff', 'Data steward')

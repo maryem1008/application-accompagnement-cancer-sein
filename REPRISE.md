@@ -1,5 +1,11 @@
 
 
+## Correctif — connexion SMS des comptes existants
+
+`POST /api/v1/sms-login/request-code` et `POST /api/v1/sms-login/verify-code` réutilisent les défis temporaires limités à cinq essais. Un code consommé ne peut pas être rejoué; la vérification renvoie un jeton utilisateur seulement pour une identité existante.
+
+Test PostgreSQL/API ciblé : 1 test réussi, incluant l’accès au profil et le rejet du rejeu du défi.
+
 ## Phase API — tâche 8 : bibliothèque médicale
 
 `GET /api/v1/library` fournit une liste filtrable par langue, sujet et mot-clé; `GET /api/v1/library/{content_id}` fournit le détail. Les fiches fictives sont masquées hors démo; avec `DEMO_MODE=true`, elles sont incluses avec `is_fictional`, `demo_only` et un avertissement visible. Les tests PostgreSQL confirment l’exclusion des fiches expirées/brouillons et l’étiquette démo. L’accès hors ligne n’est pas implémenté dans cette API.
