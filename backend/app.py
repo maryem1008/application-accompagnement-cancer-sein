@@ -154,6 +154,8 @@ class RegistrationRequest(BaseModel):
     governorate: str = Field(pattern=r"^TN-[0-9]{2}$")
     preferred_language: str = Field(pattern=r"^(Darija|French|MSA|Mixed)$")
     age_confirmed_18plus: bool
+    service_consent_given: bool
+    service_consent_version: str = Field(pattern=r"^v[0-9]+\.[0-9]+$")
 
 
 class RegistrationVerify(BaseModel):
@@ -257,6 +259,8 @@ def update_profile(body: ProfileUpdate, user: dict = Depends(current_user)) -> d
 def request_registration_code(body: RegistrationRequest) -> dict:
     if not body.age_confirmed_18plus:
         raise HTTPException(status_code=422, detail="Age confirmation required")
+    if not body.service_consent_given:
+        raise HTTPException(status_code=422, detail="Service consent is required")
     phone_number = normalize_phone_number(body.phone_number)
     phone_hash = hashlib.sha256(phone_number.encode("utf-8")).hexdigest()
     code = f"{secrets.randbelow(1_000_000):06d}"
@@ -267,9 +271,9 @@ def request_registration_code(body: RegistrationRequest) -> dict:
             (phone_hash, hashlib.sha256(code.encode("ascii")).hexdigest(), SMS_MODE, SMS_CHALLENGE_MINUTES),
         ).fetchone()
         conn.execute(
-            "INSERT INTO registration_challenges (challenge_id, phone_number_encrypted, age_band, governorate, preferred_language) "
-            "VALUES (%s,%s,%s,%s,%s)",
-            (challenge[0], encrypt_phone_number(phone_number), body.age_band, body.governorate, body.preferred_language),
+            "INSERT INTO registration_challenges (challenge_id, phone_number_encrypted, age_band, governorate, preferred_language,service_consent_version) "
+            "VALUES (%s,%s,%s,%s,%s,%s)",
+            (challenge[0], encrypt_phone_number(phone_number), body.age_band, body.governorate, body.preferred_language, body.service_consent_version),
         )
     response = {"challenge_id": str(challenge[0]), "expires_at": challenge[1]}
     if SMS_MODE == "simulated":
@@ -282,12 +286,12 @@ def verify_registration_code(body: RegistrationVerify) -> dict:
     with db() as conn:
         challenge = conn.execute(
             "SELECT o.challenge_id, o.phone_hash, o.code_hash, o.expires_at, o.attempts, o.consumed_at, "
-            "r.phone_number_encrypted, r.age_band, r.governorate, r.preferred_language "
+            "r.phone_number_encrypted, r.age_band, r.governorate, r.preferred_language, r.service_consent_version "
             "FROM otp_challenges o JOIN registration_challenges r ON r.challenge_id = o.challenge_id "
             "WHERE o.challenge_id = %s::uuid FOR UPDATE",
             (body.challenge_id,),
         ).fetchone()
-        if not challenge or challenge[5] is not None or challenge[3] <= datetime.now(timezone.utc):
+        if not challenge or challenge[5] is not None or challenge[3] <= datetime.now(timezone.utc) or challenge[10] is None:
             raise HTTPException(status_code=401, detail="Invalid or expired SMS challenge")
         if challenge[4] >= SMS_MAX_ATTEMPTS:
             raise HTTPException(status_code=429, detail="Too many invalid SMS attempts")
@@ -309,6 +313,14 @@ def verify_registration_code(body: RegistrationVerify) -> dict:
         conn.execute(
             "INSERT INTO identities (user_pid,phone_number_encrypted,phone_hash) VALUES (%s,%s,%s)",
             (user[0], challenge[6], challenge[1]),
+        )
+        consent_id = conn.execute(
+            "SELECT 'CS-' || lpad((coalesce(max(substring(consent_id from 4)::int),0)+1)::text,5,'0') FROM consents"
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO consents (consent_id,user_pid,consent_purpose,consent_version,consent_status,given_at,capture_method) "
+            "VALUES (%s,%s,'Service use',%s,'Given',now(),'In-app')",
+            (consent_id, user[0], challenge[10]),
         )
         conn.execute("UPDATE otp_challenges SET consumed_at=now() WHERE challenge_id=%s", (body.challenge_id,))
     return {"user_pid": str(user[0]), "access_token": make_token(str(user[0]), "user"), "token_type": "bearer"}

@@ -60,7 +60,7 @@ class ApiPostgresTests(unittest.TestCase):
     def tearDownClass(cls):
         with db() as conn:
             conn.execute("DELETE FROM kb_items WHERE content_id IN ('KB-9987','KB-9988','KB-9989','KB-9990')")
-            conn.execute("DELETE FROM consents WHERE consent_id='CS-99801' OR user_pid IN (%s,%s,%s,%s)", (cls.user1, cls.user2, cls.profile_user, cls.login_user))
+            conn.execute("DELETE FROM consents WHERE consent_id='CS-99801' OR user_pid IN (%s,%s,%s,%s) OR user_pid IN (SELECT user_pid FROM identities WHERE phone_hash=%s)", (cls.user1, cls.user2, cls.profile_user, cls.login_user, cls.registration_hash))
             conn.execute("DELETE FROM users WHERE user_pid IN (%s,%s,%s,%s)", (cls.user1, cls.user2, cls.profile_user, cls.login_user))
             conn.execute("UPDATE data_requests SET handled_by=NULL WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM data_requests WHERE request_id='REQ-997'")
@@ -225,13 +225,28 @@ class ApiPostgresTests(unittest.TestCase):
         response = self.client.post('/api/v1/registration/request-code', json={
             'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
             'preferred_language': 'French', 'age_confirmed_18plus': False,
+            'service_consent_given': True, 'service_consent_version': 'v1.0',
         })
         self.assertEqual(response.status_code, 422)
+
+    def test_registration_requires_service_consent_before_sms(self):
+        with db() as conn:
+            before = conn.execute("SELECT count(*) FROM otp_challenges WHERE phone_hash=%s", (self.registration_hash,)).fetchone()[0]
+        response = self.client.post('/api/v1/registration/request-code', json={
+            'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
+            'preferred_language': 'French', 'age_confirmed_18plus': True,
+            'service_consent_given': False, 'service_consent_version': 'v1.0',
+        })
+        self.assertEqual(response.status_code, 422)
+        with db() as conn:
+            after = conn.execute("SELECT count(*) FROM otp_challenges WHERE phone_hash=%s", (self.registration_hash,)).fetchone()[0]
+        self.assertEqual(after, before)
 
     def test_registration_sms_is_expiring_limited_and_encrypts_phone(self):
         request = self.client.post('/api/v1/registration/request-code', json={
             'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
             'preferred_language': 'French', 'age_confirmed_18plus': True,
+            'service_consent_given': True, 'service_consent_version': 'v2.1',
         })
         self.assertEqual(request.status_code, 200)
         challenge = request.json()
@@ -252,12 +267,34 @@ class ApiPostgresTests(unittest.TestCase):
         request = self.client.post('/api/v1/registration/request-code', json={
             'phone_number': self.registration_phone, 'age_band': '30–39', 'governorate': 'TN-12',
             'preferred_language': 'MSA', 'age_confirmed_18plus': True,
+            'service_consent_given': True, 'service_consent_version': 'v1.0',
         })
         challenge_id = request.json()['challenge_id']
         with db() as conn:
             conn.execute("UPDATE otp_challenges SET expires_at=now() - interval '1 second' WHERE challenge_id=%s", (challenge_id,))
         response = self.client.post('/api/v1/registration/verify-code', json={'challenge_id': challenge_id, 'code': request.json()['simulated_code']})
         self.assertEqual(response.status_code, 401)
+
+    def test_registration_records_service_consent_after_sms_verification(self):
+        request = self.client.post('/api/v1/registration/request-code', json={
+            'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
+            'preferred_language': 'French', 'age_confirmed_18plus': True,
+            'service_consent_given': True, 'service_consent_version': 'v3.2',
+        })
+        self.assertEqual(request.status_code, 200)
+        verify = self.client.post('/api/v1/registration/verify-code', json={
+            'challenge_id': request.json()['challenge_id'], 'code': request.json()['simulated_code'],
+        })
+        self.assertEqual(verify.status_code, 201)
+        consents = self.client.get('/api/v1/consents', headers={
+            'Authorization': f"Bearer {verify.json()['access_token']}",
+        })
+        self.assertEqual(consents.status_code, 200)
+        self.assertEqual(len(consents.json()), 1)
+        self.assertEqual(consents.json()[0]['consent_purpose'], 'Service use')
+        self.assertEqual(consents.json()[0]['consent_status'], 'Given')
+        self.assertEqual(consents.json()[0]['consent_version'], 'v3.2')
+        self.assertEqual(consents.json()[0]['capture_method'], 'In-app')
 
     def test_totp_requires_valid_code_and_does_not_expose_secret(self):
         login = self.client.post('/api/v1/staff-auth/login', json={'login':'test.mfa.steward@example.invalid','password':'correct-password'})

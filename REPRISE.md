@@ -1,5 +1,11 @@
 
 
+## Correctif — consentement service requis à l’inscription
+
+L’inscription exige `service_consent_given=true` et une version valide avant de créer un défi SMS. La version est conservée dans `registration_challenges`; après validation du code, le consentement `Service use` au statut `Given` est enregistré avec le compte dans la même transaction. Migration : `007_registration_service_consent.sql`.
+
+Tests PostgreSQL/API : refus avant création de défi et vérification après inscription réussis; suite complète : 17 tests API et 7 tests de base réussis.
+
 ## Correctif — connexion SMS des comptes existants
 
 `POST /api/v1/sms-login/request-code` et `POST /api/v1/sms-login/verify-code` réutilisent les défis temporaires limités à cinq essais. Un code consommé ne peut pas être rejoué; la vérification renvoie un jeton utilisateur seulement pour une identité existante.
