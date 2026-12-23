@@ -49,6 +49,10 @@ PY
 
 La valeur affichée est saisie directement dans le gestionnaire de secrets de l’outil d’enrôlement, avec `TOTP_ENCRYPTION_KEY` déjà injectée. L’outil appelle `encrypt_totp_secret()` puis écrit uniquement le résultat chiffré dans `staff.totp_secret_encrypted` avec une requête paramétrée. Il remet le secret en clair une seule fois au membre du staff via un canal sécurisé pour l’ajouter à son application TOTP; il ne l’enregistre pas dans un fichier, une commande historisée ou un ticket. L’enrôlement est vérifié par un code TOTP, puis le secret en clair est détruit de la session d’administration.
 
+### Protection contre le rejeu
+
+La migration `009_staff_totp_anti_replay.sql` ajoute `staff.last_totp_counter`. Une vérification réussie enregistre le compteur TOTP correspondant dans la même transaction que la consommation du défi; les lignes du défi et du membre du personnel sont verrouillées pour empêcher deux validations concurrentes. Toute validation dont le compteur est inférieur ou égal au dernier compteur accepté est rejetée, y compris après une nouvelle connexion.
+
 Une nouvelle clé TOTP est générée lors d’une rotation de secret ou après révocation. La clé de chiffrement Fernet reste dans le gestionnaire de secrets; sa rotation nécessite un processus de déchiffrement-rechiffrement contrôlé, sans export du secret en clair.
 
 Le déploiement devra documenter :

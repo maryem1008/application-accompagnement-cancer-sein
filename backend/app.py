@@ -137,9 +137,17 @@ def totp_code(secret: str, timestamp: int | None = None) -> str:
     return f"{value % 1_000_000:06d}"
 
 
+def matching_totp_counter(secret: str, code: str, timestamp: int | None = None) -> int | None:
+    now = int(time.time()) if timestamp is None else int(timestamp)
+    current_counter = now // 30
+    for counter in (current_counter - 1, current_counter, current_counter + 1):
+        if counter >= 0 and hmac.compare_digest(totp_code(secret, counter * 30), code):
+            return counter
+    return None
+
+
 def valid_totp(secret: str, code: str) -> bool:
-    now = int(time.time())
-    return any(hmac.compare_digest(totp_code(secret, now + drift), code) for drift in (-30, 0, 30))
+    return matching_totp_counter(secret, code) is not None
 
 
 def decode_token(credentials: HTTPAuthorizationCredentials | None) -> dict:
@@ -479,9 +487,9 @@ def staff_totp_verify(body: TotpVerify, credentials: HTTPAuthorizationCredential
         raise HTTPException(status_code=401, detail="Invalid pre-authentication token")
     with db() as conn:
         challenge = conn.execute(
-            "SELECT c.staff_id, c.failed_attempts, c.expires_at, c.verified_at, s.totp_secret_encrypted, s.active "
+            "SELECT c.staff_id, c.failed_attempts, c.expires_at, c.verified_at, s.totp_secret_encrypted, s.active, s.last_totp_counter "
             "FROM totp_challenges c JOIN staff s ON s.staff_id = c.staff_id "
-            "WHERE c.challenge_id = %s FOR UPDATE",
+            "WHERE c.challenge_id = %s FOR UPDATE OF c, s",
             (challenge_id,),
         ).fetchone()
         if not challenge or challenge[0] != payload["sub"] or challenge[5] is not True:
@@ -493,13 +501,15 @@ def staff_totp_verify(body: TotpVerify, credentials: HTTPAuthorizationCredential
         if not challenge[4]:
             raise HTTPException(status_code=503, detail="MFA is not available")
         secret = _decrypt_totp_secret(challenge[4])
-        if not valid_totp(secret, body.code):
+        matched_counter = matching_totp_counter(secret, body.code)
+        if matched_counter is None or (challenge[6] is not None and matched_counter <= challenge[6]):
             attempts = challenge[1] + 1
             conn.execute("UPDATE totp_challenges SET failed_attempts = %s WHERE challenge_id = %s", (attempts, challenge_id))
             conn.commit()
             if attempts >= TOTP_MAX_ATTEMPTS:
                 raise HTTPException(status_code=429, detail="Too many invalid TOTP attempts")
             raise HTTPException(status_code=401, detail="Invalid TOTP code")
+        conn.execute("UPDATE staff SET last_totp_counter = %s WHERE staff_id = %s", (matched_counter, challenge[0]))
         conn.execute("UPDATE totp_challenges SET verified_at = now() WHERE challenge_id = %s", (challenge_id,))
     return {"access_token": make_token(payload["sub"], "staff", payload.get("role")), "token_type": "bearer"}
 

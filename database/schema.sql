@@ -8,3 +8,4 @@
 \i database/migrations/006_health_diagnosis_period_length.sql
 \i database/migrations/007_registration_service_consent.sql
 \i database/migrations/008_provisional_health_catalogs.sql
+\i database/migrations/009_staff_totp_anti_replay.sql

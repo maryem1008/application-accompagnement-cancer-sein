@@ -1,5 +1,11 @@
 
 
+## Correctif — rejeu TOTP refusé entre connexions
+
+La migration `009_staff_totp_anti_replay.sql` ajoute `staff.last_totp_counter`. Après validation, le compteur accepté est enregistré avec la consommation du défi, sous verrou transactionnel du défi et du compte; un code déjà consommé ne peut donc pas être rejoué via un nouveau défi de connexion. Le schéma de référence et la documentation MFA sont actualisés.
+
+Test PostgreSQL/API : même code TOTP validé puis présenté après une nouvelle connexion, réponse 401 et compteur inchangé. Suites complètes réussies : 18 tests API et 7 tests de base.
+
 ## Correctif — HMAC obligatoire pour `phone_hash`
 
 L’inscription et la connexion SMS stockent désormais un HMAC-SHA-256 du numéro normalisé sous `PHONE_HASH_HMAC_KEY`, obligatoire (minimum 32 octets) au démarrage. Les anciennes empreintes SHA-256 d’une identité sont converties lors de sa prochaine demande SMS; les défis d’inscription préexistants sont recalculés à la validation depuis le numéro chiffré. Le générateur et le snapshot des fixtures utilisent des empreintes HMAC et des numéros chiffrés avec des clés d’environnement; aucune clé ni numéro fictif en clair n’est commité.

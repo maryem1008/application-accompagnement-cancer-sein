@@ -328,6 +328,35 @@ class ApiPostgresTests(unittest.TestCase):
         self.assertEqual(consents.json()[0]['consent_version'], 'v3.2')
         self.assertEqual(consents.json()[0]['capture_method'], 'In-app')
 
+    def test_totp_code_replay_is_rejected_after_new_login(self):
+        fixed_time = 1_700_000_000
+        with patch('backend.app.time.time', return_value=fixed_time):
+            first_login = self.client.post('/api/v1/staff-auth/login', json={
+                'login': 'test.mfa.steward@example.invalid', 'password': 'correct-password',
+            })
+            self.assertEqual(first_login.status_code, 200)
+            code = totp_code(self.totp_secret)
+            first_verify = self.client.post('/api/v1/staff-auth/totp/verify',
+                headers={'Authorization': f"Bearer {first_login.json()['preauth_token']}"}, json={'code': code})
+            self.assertEqual(first_verify.status_code, 200)
+            with db() as conn:
+                accepted_counter = conn.execute(
+                    "SELECT last_totp_counter FROM staff WHERE staff_id=%s", (self.mfa_staff,)
+                ).fetchone()[0]
+            self.assertEqual(accepted_counter, fixed_time // 30)
+
+            second_login = self.client.post('/api/v1/staff-auth/login', json={
+                'login': 'test.mfa.steward@example.invalid', 'password': 'correct-password',
+            })
+            self.assertEqual(second_login.status_code, 200)
+            replay = self.client.post('/api/v1/staff-auth/totp/verify',
+                headers={'Authorization': f"Bearer {second_login.json()['preauth_token']}"}, json={'code': code})
+        self.assertEqual(replay.status_code, 401)
+        with db() as conn:
+            self.assertEqual(conn.execute(
+                "SELECT last_totp_counter FROM staff WHERE staff_id=%s", (self.mfa_staff,)
+            ).fetchone()[0], accepted_counter)
+
     def test_totp_requires_valid_code_and_does_not_expose_secret(self):
         login = self.client.post('/api/v1/staff-auth/login', json={'login':'test.mfa.steward@example.invalid','password':'correct-password'})
         self.assertEqual(login.status_code, 200)
