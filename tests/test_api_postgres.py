@@ -86,10 +86,11 @@ class ApiPostgresTests(unittest.TestCase):
         response = self.client.get('/api/v1/consents')
         self.assertEqual(response.status_code, 401)
 
-    def test_startup_rejects_missing_totp_encryption_key(self):
-        with patch('backend.app.TOTP_ENCRYPTION_KEY', None):
-            with self.assertRaises(RuntimeError):
-                validate_security_configuration()
+    def test_startup_rejects_missing_required_secrets(self):
+        for setting in ('JWT_SECRET', 'TOTP_ENCRYPTION_KEY', 'PII_ENCRYPTION_KEY'):
+            with self.subTest(setting=setting), patch(f'backend.app.{setting}', None):
+                with self.assertRaises(RuntimeError):
+                    validate_security_configuration()
 
     def test_registration_requires_adult_confirmation(self):
         response = self.client.post('/api/v1/registration/request-code', json={

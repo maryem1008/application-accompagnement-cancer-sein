@@ -20,7 +20,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres@localhost/cancer_sein_test")
-JWT_SECRET = os.getenv("JWT_SECRET", "development-only-change-me")
+JWT_SECRET = os.getenv("JWT_SECRET")
 JWT_ALGORITHM = "HS256"
 JWT_MINUTES = int(os.getenv("JWT_MINUTES", "30"))
 TOTP_ENCRYPTION_KEY = os.getenv("TOTP_ENCRYPTION_KEY")
@@ -177,6 +177,8 @@ class DeletionClose(BaseModel):
 
 @app.on_event("startup")
 def validate_security_configuration() -> None:
+    if not JWT_SECRET or len(JWT_SECRET.encode("utf-8")) < 32:
+        raise RuntimeError("JWT_SECRET must be configured with at least 32 bytes")
     _fernet()
     _pii_fernet()
 

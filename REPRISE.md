@@ -13,14 +13,14 @@ Ran 11 tests
 OK
 ```
 
-## Phase API — tâche 4 : configuration MFA obligatoire
+## Phase API — tâche 4 : configuration de sécurité obligatoire
 
-Le hook de démarrage FastAPI vérifie `TOTP_ENCRYPTION_KEY` avec Fernet et refuse le démarrage si la variable est absente ou invalide. Aucun secret par défaut n’est utilisé.
+Le hook de démarrage FastAPI refuse une configuration sans `JWT_SECRET` (minimum 32 octets), `TOTP_ENCRYPTION_KEY` ou `PII_ENCRYPTION_KEY`. Les clés Fernet sont validées; aucun secret de sécurité par défaut n’est utilisé. La procédure est documentée dans `docs/tables-techniques.md`.
 
 Test PostgreSQL/API réel :
 
 ```text
-Ran 8 tests
+Ran 11 tests
 OK
 ```
 
