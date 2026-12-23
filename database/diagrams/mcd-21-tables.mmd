@@ -1,0 +1,26 @@
+erDiagram
+    USERS ||--o| IDENTITIES : possede
+    USERS ||--o{ CONSENTS : donne
+    USERS ||--o| HEALTH_PROFILES : possede
+    HEALTH_PROFILES ||--o{ HEALTH_PROFILE_TREATMENTS : contient
+    USERS ||--o{ HEALTH_CHECKINS : realise
+    HEALTH_CHECKINS ||--o{ CHECKIN_SIDE_EFFECTS : contient
+    USERS ||--o{ CHAT_SESSIONS : ouvre
+    CHAT_SESSIONS ||--o{ MESSAGES : contient
+    KB_ITEMS ||--o{ MESSAGES : cite
+    USERS ||--o{ SAFETY_EVENTS : declenche
+    CHAT_SESSIONS ||--o{ SAFETY_EVENTS : origine
+    STAFF ||--o{ SAFETY_EVENTS : traite
+    ORGANISATIONS ||--o{ SAFETY_EVENTS : orientation
+    STAFF ||--o{ KB_ITEMS : relit
+    KB_ITEMS ||--o{ KB_ITEMS : remplace
+    ORGANISATIONS ||--o{ ORGANISATION_LANGUAGES : propose
+    USERS ||--o{ GAME_ATTEMPTS : realise
+    GAME_MODULES ||--o{ GAME_ATTEMPTS : contient
+    USERS ||--o{ SURVEY_RESPONSES : fournit
+    CONSENTS ||--o{ SURVEY_RESPONSES : autorise
+    SURVEY_RESPONSES ||--o{ SURVEY_UNMET_NEEDS : declare
+    SURVEY_RESPONSES ||--o{ SURVEY_SUPPORT_SOURCES : utilise
+    USERS ||--o{ DATA_REQUESTS : cree
+    STAFF ||--o{ DATA_REQUESTS : traite
+    STAFF ||--o{ ACCESS_LOG : produit

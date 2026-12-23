@@ -1,0 +1,31 @@
+# Tables techniques hors modèle métier
+
+Ces tables sont séparées des 21 tables métier du cahier des charges. Elles sont documentées et justifiées ici.
+
+## `otp_challenges`
+
+Stocke uniquement les défis SMS simulés. Le code n’est jamais conservé en clair : seul un hash est stocké. Les lignes expirées sont supprimables par une tâche de maintenance documentée.
+
+## `safety_keywords`
+
+Stocke les mots-clés de détresse synchronisables en français, arabe, darija et valeurs mixtes. La copie locale chiffrée du mobile est la source de détection hors ligne par défaut. Les versions permettent de synchroniser les ajouts, retraits et remplacements.
+
+## `help_resources`
+
+Stocke les ressources d’aide affichées immédiatement en cas de détresse. Les valeurs actuelles sont fictives et marquées `is_fictional = TRUE` jusqu’à réception des valeurs CHIFAA. Elles sont synchronisées avec une copie locale chiffrée par défaut.
+
+## `distress_sync_outbox`
+
+File serveur de suivi des événements de détresse détectés hors ligne. Le payload est chiffré avant stockage. Le `local_event_id` garantit l’idempotence lors de la synchronisation et évite les doublons.
+
+## Secret TOTP
+
+Le secret TOTP du personnel est stocké dans `staff.totp_secret_encrypted` sous forme `BYTEA` chiffrée côté serveur. La clé de chiffrement provient d’une variable d’environnement injectée au déploiement et n’est jamais incluse dans Git, les migrations, les données fictives ou le ZIP. Le secret n’est jamais écrit dans les logs ni retourné par l’API.
+
+Le déploiement devra documenter :
+
+1. création de la clé hors dépôt ;
+2. stockage dans le gestionnaire de secrets de l’hébergeur ;
+3. rotation de la clé ;
+4. impossibilité de restaurer un secret TOTP sans la clé ;
+5. révocation d’un secret lors de la désactivation du compte.

@@ -1,0 +1,4 @@
+-- Schéma de référence PostgreSQL.
+-- Les migrations sont exécutées dans l’ordre.
+\i database/migrations/001_initial_schema.sql
+\i database/migrations/002_execute_deletion_request.sql
