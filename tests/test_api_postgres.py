@@ -34,6 +34,7 @@ class ApiPostgresTests(unittest.TestCase):
         with db() as conn:
             conn.execute("DELETE FROM data_requests WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM consents WHERE consent_id='CS-99801'")
+            conn.execute("DELETE FROM kb_items WHERE content_id IN ('KB-9987','KB-9988','KB-9989','KB-9990')")
             conn.execute("DELETE FROM users WHERE user_pid IN (SELECT user_pid FROM identities WHERE phone_hash IN (%s,%s))", ('c'*64,'d'*64))
             conn.execute("DELETE FROM totp_challenges WHERE staff_id IN (%s,%s)", (cls.staff, cls.mfa_staff))
             conn.execute("DELETE FROM staff WHERE staff_id IN (%s,%s)", (cls.staff, cls.mfa_staff))
@@ -42,11 +43,18 @@ class ApiPostgresTests(unittest.TestCase):
             conn.execute("INSERT INTO staff (staff_id,login,password_hash,role,mfa_enabled) VALUES (%s,%s,%s,'Data steward',FALSE)", (cls.staff,'test.data.steward@example.invalid', password_hasher.hash('correct-password')))
             conn.execute("INSERT INTO staff (staff_id,login,password_hash,role,totp_secret_encrypted,mfa_enabled) VALUES (%s,%s,%s,'Data steward',%s,TRUE)", (cls.mfa_staff,'test.mfa.steward@example.invalid', password_hasher.hash('correct-password'), encrypt_totp_secret(cls.totp_secret)))
             conn.execute("INSERT INTO consents (consent_id,user_pid,consent_purpose,consent_version,consent_status,given_at,capture_method) VALUES ('CS-99801',%s,'Service use','v1.0','Given',now(),'In-app')", (cls.user1,))
+            conn.execute("INSERT INTO kb_items (content_id,clinical_reviewer,title,topic,content_text,language,source_type,source_reference,evidence_level,local_applicability,content_version,approval_status,review_date,expiry_date,is_fictional) VALUES "
+                         "('KB-9987',%s,'Test Approved Item','test-topic','UNIQUEWORD test fixture, not medical advice','French','PROVISOIRE','test fixture','Moderate','Applies','v1.0','Clinically approved',CURRENT_DATE,NULL,FALSE),"
+                         "('KB-9988',%s,'Test Expired Item','test-topic','expired test fixture','French','PROVISOIRE','test fixture','Low','Applies','v1.0','Clinically approved',CURRENT_DATE-10,CURRENT_DATE-1,FALSE),"
+                         "('KB-9989',%s,'Test Draft Item','test-topic','draft test fixture','French','PROVISOIRE','test fixture',NULL,NULL,'v1.0','Draft',NULL,NULL,FALSE),"
+                         "('KB-9990',%s,'Test Fictional Item','test-topic','fictional test fixture','French','PROVISOIRE','test fixture','Low','Applies','v1.0','Clinically approved',CURRENT_DATE,NULL,TRUE)",
+                         (cls.staff, cls.staff, cls.staff, cls.staff))
             conn.execute("INSERT INTO data_requests (request_id,user_pid,handled_by,record_type,received_at) VALUES ('REQ-997',%s,%s,'Deletion request',CURRENT_DATE)", (cls.user1,cls.staff))
 
     @classmethod
     def tearDownClass(cls):
         with db() as conn:
+            conn.execute("DELETE FROM kb_items WHERE content_id IN ('KB-9987','KB-9988','KB-9989','KB-9990')")
             conn.execute("DELETE FROM consents WHERE consent_id='CS-99801' OR user_pid IN (%s,%s,%s)", (cls.user1, cls.user2, cls.profile_user))
             conn.execute("DELETE FROM users WHERE user_pid IN (%s,%s,%s)", (cls.user1, cls.user2, cls.profile_user))
             conn.execute("UPDATE data_requests SET handled_by=NULL WHERE request_id='REQ-997'")
@@ -116,6 +124,24 @@ class ApiPostgresTests(unittest.TestCase):
         self.assertEqual(withdrawn.status_code, 200)
         self.assertEqual(self.client.get('/api/v1/health/profile', headers=headers).status_code, 403)
         self.assertEqual(self.client.get('/api/v1/health/checkins', headers=headers).status_code, 403)
+
+    def test_library_filters_and_hides_unpublished_expired_and_fictional_items(self):
+        headers = {'Authorization': f'Bearer {make_token(self.user2, "user")}'}
+        self.assertEqual(self.client.get('/api/v1/library').status_code, 401)
+        response = self.client.get('/api/v1/library', headers=headers, params={
+            'language': 'French', 'topic': 'test-topic', 'q': 'UNIQUEWORD',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item['content_id'] for item in response.json()], ['KB-9987'])
+        self.assertNotIn('content_text', response.json()[0])
+        detail = self.client.get('/api/v1/library/KB-9987', headers=headers)
+        self.assertEqual(detail.status_code, 200)
+        self.assertIn('UNIQUEWORD', detail.json()['content_text'])
+        self.assertEqual(detail.json()['source_reference'], 'test fixture')
+        for hidden_id in ('KB-9988', 'KB-9989', 'KB-9990'):
+            hidden = self.client.get(f'/api/v1/library/{hidden_id}', headers=headers)
+            self.assertEqual(hidden.status_code, 404, hidden_id)
+        self.assertEqual(self.client.get('/api/v1/library', headers=headers, params={'language': 'MSA'}).json(), [])
 
     def test_deletion_uses_staff_identity_from_jwt_not_body(self):
         token = make_token(self.staff, 'staff', 'Data steward')

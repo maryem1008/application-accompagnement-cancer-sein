@@ -15,7 +15,7 @@ import jwt
 import psycopg
 from argon2 import PasswordHasher
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -498,6 +498,57 @@ def create_health_checkin(body: HealthCheckinCreate, user: dict = Depends(curren
                 (checkin[0], effect),
             )
     return {"checkin_id": str(checkin[0]), "checkin_date": checkin[1], "side_effects": side_effects}
+
+
+@app.get("/api/v1/library")
+def list_library(
+    language: Literal["Darija", "French", "MSA"] | None = None,
+    topic: str | None = Query(default=None, max_length=50),
+    q: str | None = Query(default=None, min_length=1, max_length=100),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user: dict = Depends(current_user),
+) -> list[dict]:
+    filters = [
+        "approval_status='Clinically approved'",
+        "is_fictional=FALSE",
+        "(expiry_date IS NULL OR expiry_date >= CURRENT_DATE)",
+    ]
+    params: list[object] = []
+    if language:
+        filters.append("language=%s")
+        params.append(language)
+    if topic:
+        filters.append("topic ILIKE %s")
+        params.append(topic)
+    if q:
+        filters.append("(title ILIKE %s OR topic ILIKE %s OR content_text ILIKE %s)")
+        pattern = f"%{q.strip()}%"
+        params.extend((pattern, pattern, pattern))
+    params.extend((limit, offset))
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT content_id,title,topic,language,content_version FROM kb_items WHERE "
+            + " AND ".join(filters)
+            + " ORDER BY language,title,content_id LIMIT %s OFFSET %s",
+            params,
+        ).fetchall()
+    return [dict(zip(("content_id", "title", "topic", "language", "content_version"), row)) for row in rows]
+
+
+@app.get("/api/v1/library/{content_id}")
+def get_library_item(content_id: str, user: dict = Depends(current_user)) -> dict:
+    with db() as conn:
+        row = conn.execute(
+            "SELECT content_id,title,topic,content_text,language,source_type,source_reference,evidence_level,"
+            "local_applicability,review_date,expiry_date,content_version FROM kb_items "
+            "WHERE content_id=%s AND approval_status='Clinically approved' AND is_fictional=FALSE "
+            "AND (expiry_date IS NULL OR expiry_date >= CURRENT_DATE)",
+            (content_id,),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Published library item not found")
+    return dict(zip(("content_id", "title", "topic", "content_text", "language", "source_type", "source_reference", "evidence_level", "local_applicability", "review_date", "expiry_date", "content_version"), row))
 
 
 @app.post("/api/v1/data-requests/{request_id}/close")

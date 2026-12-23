@@ -1,5 +1,11 @@
 
 
+## Phase API — tâche 8 : bibliothèque médicale
+
+`GET /api/v1/library` fournit une liste filtrable par langue, sujet et mot-clé; `GET /api/v1/library/{content_id}` fournit le détail. Seules les fiches approuvées cliniquement, non expirées et non fictives sont visibles. L’accès hors ligne n’est pas implémenté dans cette API.
+
+Tests PostgreSQL/API réels : 14 tests API et 7 tests de base, tous réussis.
+
 ## Phase API — tâche 7 : espace santé protégé par consentement
 
 Les routes de parcours (`/api/v1/health/profile`) et de bilans (`/api/v1/health/checkins`) exigent un consentement `Health data` le plus récent au statut `Given`. La version est enregistrée par le serveur; lecture et écriture sont bloquées après retrait ou refus. La migration `006_health_diagnosis_period_length.sql` corrige le `VARCHAR(10)` incompatible avec la valeur prévue « Prefer not to say ».

@@ -12,6 +12,10 @@ Les métadonnées privées temporaires d’inscription sont dans `registration_c
 
 Les routes de parcours et de bilans vérifient que le consentement `Health data` le plus récent est au statut `Given`, avant toute lecture ou écriture. Le retrait ou un refus ultérieur bloque l’espace santé. La version du consentement est déterminée par le serveur et copiée dans `health_profiles.health_consent_version`.
 
+## Bibliothèque médicale
+
+Les routes de bibliothèque ne publient que les fiches `Clinically approved`, non expirées et `is_fictional = FALSE`. La liste se filtre par langue, sujet et mot-clé; le détail expose la source, la date de revue et le niveau de preuve. La mise en cache hors ligne relève du client mobile, pas de cette API.
+
 ## `safety_keywords`
 
 Stocke les mots-clés de détresse synchronisables en français, arabe, darija et valeurs mixtes. La copie locale chiffrée du mobile est la source de détection hors ligne par défaut. Les versions permettent de synchroniser les ajouts, retraits et remplacements.
