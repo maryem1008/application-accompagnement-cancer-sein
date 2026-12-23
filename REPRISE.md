@@ -1,5 +1,32 @@
 
 
+## Phase API — tâche 2 : TOTP staff terminée
+
+La connexion staff MFA renvoie maintenant un jeton de pré-authentification lié à un défi serveur de 5 minutes. La route `POST /api/v1/staff-auth/totp/verify` exige un code à 6 chiffres valide, vérifie le secret TOTP déchiffré avec la clé externe `TOTP_ENCRYPTION_KEY`, marque le défi comme consommé et ne délivre le jeton staff qu’après succès.
+
+Les secrets sont chiffrés avec Fernet avant stockage dans `staff.totp_secret_encrypted`. La clé n’est pas dans le dépôt, et le secret n’est ni retourné ni journalisé. Après cinq codes invalides, le défi est bloqué (`429`). Les comptes désactivés, défis expirés, défis consommés, secrets absents ou clé indisponible sont refusés.
+
+La migration `004_staff_totp_challenges.sql` ajoute les défis, leur expiration, le compteur d’échecs et l’état consommé. Le type `staff_preauth` est accepté uniquement par le décodage commun; les dépendances staff/user continuent de le refuser comme jeton d’accès.
+
+Tests exécutés avec PostgreSQL réel et les migrations du dépôt :
+
+```text
+Ran 7 tests
+OK
+
+Ran 7 tests
+OK
+```
+
+Commandes de validation :
+
+```bash
+DATABASE_URL='postgresql:///cancer_sein_test' TOTP_ENCRYPTION_KEY='...' python3 -m unittest tests.test_database -v
+DATABASE_URL='postgresql:///cancer_sein_test' TOTP_ENCRYPTION_KEY='...' python3 -m unittest tests.test_api_postgres -v
+```
+
+La prochaine étape est de continuer l’API. Ne pas commencer l’interface ni une nouvelle phase avant instruction.
+
 ## Phase API — tâche 1
 
 Le socle FastAPI est créé dans `backend/app.py` avec connexion PostgreSQL, JWT à durée limitée, Argon2, authentification staff, authentification par type de jeton, lecture des consentements, création/retrait de consentement et clôture d’une demande de suppression.
@@ -14,12 +41,3 @@ OK
 ```
 
 Ils couvrent le login staff, le JWT, l’isolement des consentements, l’interdiction de croiser les rôles, l’absence de jeton et la suppression exécutée avec l’identité du JWT malgré un `staff_id` trompeur dans le corps.
-
-Limite connue de cette petite tâche : la vérification TOTP est encore un point d’intégration à compléter avant la validation finale de la phase API. Le secret reste prévu dans `staff.totp_secret_encrypted` et ne doit jamais être exposé.
-
-Commande de reprise API :
-
-```bash
-cd /home/ubuntu/projet-cancer-sein
-DATABASE_URL='postgresql:///cancer_sein_test' python3 -m unittest tests.test_api_postgres -v
-```

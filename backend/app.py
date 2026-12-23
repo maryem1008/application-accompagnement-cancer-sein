@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import os
+import secrets
+import struct
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Generator
@@ -9,6 +14,7 @@ from typing import Generator
 import jwt
 import psycopg
 from argon2 import PasswordHasher
+from cryptography.fernet import Fernet, InvalidToken
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
@@ -17,6 +23,9 @@ DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres@localhost/cancer
 JWT_SECRET = os.getenv("JWT_SECRET", "development-only-change-me")
 JWT_ALGORITHM = "HS256"
 JWT_MINUTES = int(os.getenv("JWT_MINUTES", "30"))
+TOTP_ENCRYPTION_KEY = os.getenv("TOTP_ENCRYPTION_KEY")
+TOTP_CHALLENGE_MINUTES = 5
+TOTP_MAX_ATTEMPTS = 5
 
 app = FastAPI(title="Application cancer du sein API", version="0.1.0")
 security = HTTPBearer(auto_error=False)
@@ -29,7 +38,7 @@ def db() -> Generator[psycopg.Connection, None, None]:
         yield conn
 
 
-def make_token(subject: str, kind: str, role: str | None = None) -> str:
+def make_token(subject: str, kind: str, role: str | None = None, challenge_id: str | None = None) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": subject,
@@ -39,7 +48,44 @@ def make_token(subject: str, kind: str, role: str | None = None) -> str:
     }
     if role:
         payload["role"] = role
+    if challenge_id:
+        payload["jti"] = challenge_id
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def _fernet() -> Fernet:
+    if not TOTP_ENCRYPTION_KEY:
+        raise RuntimeError("TOTP_ENCRYPTION_KEY is not configured")
+    try:
+        return Fernet(TOTP_ENCRYPTION_KEY.encode("ascii"))
+    except (ValueError, TypeError) as exc:
+        raise RuntimeError("TOTP_ENCRYPTION_KEY is invalid") from exc
+
+
+def encrypt_totp_secret(secret: str) -> bytes:
+    return _fernet().encrypt(secret.encode("ascii"))
+
+
+def _decrypt_totp_secret(encrypted_secret: bytes) -> str:
+    try:
+        return _fernet().decrypt(bytes(encrypted_secret)).decode("ascii")
+    except (InvalidToken, UnicodeDecodeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="MFA is not available") from exc
+
+
+def totp_code(secret: str, timestamp: int | None = None) -> str:
+    now = int(time.time()) if timestamp is None else int(timestamp)
+    key = base64.b32decode(secret.upper() + "=" * (-len(secret) % 8), casefold=True)
+    counter = struct.pack(">Q", now // 30)
+    digest = hmac.new(key, counter, "sha1").digest()
+    offset = digest[-1] & 0x0F
+    value = struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF
+    return f"{value % 1_000_000:06d}"
+
+
+def valid_totp(secret: str, code: str) -> bool:
+    now = int(time.time())
+    return any(hmac.compare_digest(totp_code(secret, now + drift), code) for drift in (-30, 0, 30))
 
 
 def decode_token(credentials: HTTPAuthorizationCredentials | None) -> dict:
@@ -49,7 +95,7 @@ def decode_token(credentials: HTTPAuthorizationCredentials | None) -> dict:
         payload = jwt.decode(credentials.credentials, JWT_SECRET, algorithms=[JWT_ALGORITHM])
     except jwt.PyJWTError:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
-    if payload.get("sub") is None or payload.get("kind") not in {"user", "staff"}:
+    if payload.get("sub") is None or payload.get("kind") not in {"user", "staff", "staff_preauth"}:
         raise HTTPException(status_code=401, detail="Invalid token claims")
     return payload
 
@@ -75,6 +121,10 @@ def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(secu
 class StaffLogin(BaseModel):
     login: str
     password: str = Field(min_length=1)
+
+
+class TotpVerify(BaseModel):
+    code: str = Field(pattern=r"^[0-9]{6}$")
 
 
 class ConsentCreate(BaseModel):
@@ -109,17 +159,49 @@ def staff_login(body: StaffLogin) -> dict:
     except Exception:
         raise HTTPException(status_code=401, detail="Invalid credentials")
     if row[4]:
-        preauth = make_token(row[0], "staff_preauth", row[2])
+        challenge_id = secrets.token_urlsafe(32)
+        with db() as conn:
+            conn.execute(
+                "INSERT INTO totp_challenges (challenge_id, staff_id, expires_at) VALUES (%s,%s,now() + (%s * interval '1 minute'))",
+                (challenge_id, row[0], TOTP_CHALLENGE_MINUTES),
+            )
+        preauth = make_token(row[0], "staff_preauth", row[2], challenge_id)
         return {"mfa_required": True, "preauth_token": preauth}
     return {"access_token": make_token(row[0], "staff", row[2]), "token_type": "bearer"}
 
 
 @app.post("/api/v1/staff-auth/totp/verify")
-def staff_totp_verify(credentials: HTTPAuthorizationCredentials | None = Depends(security)) -> dict:
+def staff_totp_verify(body: TotpVerify, credentials: HTTPAuthorizationCredentials | None = Depends(security)) -> dict:
     payload = decode_token(credentials)
     if payload.get("kind") != "staff_preauth":
         raise HTTPException(status_code=401, detail="Pre-authentication token required")
-    # TOTP code verification will be connected to the encrypted secret in the next API increment.
+    challenge_id = payload.get("jti")
+    if not challenge_id:
+        raise HTTPException(status_code=401, detail="Invalid pre-authentication token")
+    with db() as conn:
+        challenge = conn.execute(
+            "SELECT c.staff_id, c.failed_attempts, c.expires_at, c.verified_at, s.totp_secret_encrypted, s.active "
+            "FROM totp_challenges c JOIN staff s ON s.staff_id = c.staff_id "
+            "WHERE c.challenge_id = %s FOR UPDATE",
+            (challenge_id,),
+        ).fetchone()
+        if not challenge or challenge[0] != payload["sub"] or challenge[5] is not True:
+            raise HTTPException(status_code=401, detail="Invalid or expired pre-authentication token")
+        if challenge[3] is not None or challenge[2] <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=401, detail="Invalid or expired pre-authentication token")
+        if challenge[1] >= TOTP_MAX_ATTEMPTS:
+            raise HTTPException(status_code=429, detail="Too many invalid TOTP attempts")
+        if not challenge[4]:
+            raise HTTPException(status_code=503, detail="MFA is not available")
+        secret = _decrypt_totp_secret(challenge[4])
+        if not valid_totp(secret, body.code):
+            attempts = challenge[1] + 1
+            conn.execute("UPDATE totp_challenges SET failed_attempts = %s WHERE challenge_id = %s", (attempts, challenge_id))
+            conn.commit()
+            if attempts >= TOTP_MAX_ATTEMPTS:
+                raise HTTPException(status_code=429, detail="Too many invalid TOTP attempts")
+            raise HTTPException(status_code=401, detail="Invalid TOTP code")
+        conn.execute("UPDATE totp_challenges SET verified_at = now() WHERE challenge_id = %s", (challenge_id,))
     return {"access_token": make_token(payload["sub"], "staff", payload.get("role")), "token_type": "bearer"}
 
 

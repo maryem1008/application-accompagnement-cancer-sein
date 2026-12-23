@@ -1,15 +1,18 @@
 import os
+import base64
 import uuid
 import unittest
 
 import psycopg
 from fastapi.testclient import TestClient
 from argon2 import PasswordHasher
+from cryptography.fernet import Fernet
 
 os.environ.setdefault("DATABASE_URL", "postgresql://postgres@localhost/cancer_sein_test")
 os.environ.setdefault("JWT_SECRET", "test-only-api-secret-32-bytes-minimum")
+os.environ.setdefault("TOTP_ENCRYPTION_KEY", Fernet.generate_key().decode())
 
-from backend.app import app, db, make_token, password_hasher
+from backend.app import app, db, encrypt_totp_secret, make_token, password_hasher, totp_code
 
 
 class ApiPostgresTests(unittest.TestCase):
@@ -19,14 +22,18 @@ class ApiPostgresTests(unittest.TestCase):
         cls.user1 = str(uuid.uuid4())
         cls.user2 = str(uuid.uuid4())
         cls.staff = "TS-07"
+        cls.mfa_staff = "TS-08"
+        cls.totp_secret = base64.b32encode(os.urandom(10)).decode().rstrip("=")
         with db() as conn:
             conn.execute("DELETE FROM data_requests WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM consents WHERE consent_id='CS-99801'")
             conn.execute("DELETE FROM users WHERE user_pid IN (SELECT user_pid FROM identities WHERE phone_hash IN (%s,%s))", ('c'*64,'d'*64))
-            conn.execute("DELETE FROM staff WHERE staff_id=%s", (cls.staff,))
+            conn.execute("DELETE FROM totp_challenges WHERE staff_id IN (%s,%s)", (cls.staff, cls.mfa_staff))
+            conn.execute("DELETE FROM staff WHERE staff_id IN (%s,%s)", (cls.staff, cls.mfa_staff))
             conn.execute("INSERT INTO users (user_pid,age_band,governorate,preferred_language,age_confirmed_18plus) VALUES (%s,'30–39','TN-11','French',TRUE),(%s,'40–49','TN-12','MSA',TRUE)", (cls.user1, cls.user2))
             conn.execute("INSERT INTO identities (user_pid,phone_number_encrypted,phone_hash) VALUES (%s,decode('00','hex'),%s),(%s,decode('00','hex'),%s)", (cls.user1,'c'*64,cls.user2,'d'*64))
             conn.execute("INSERT INTO staff (staff_id,login,password_hash,role,mfa_enabled) VALUES (%s,%s,%s,'Data steward',FALSE)", (cls.staff,'test.data.steward@example.invalid', password_hasher.hash('correct-password')))
+            conn.execute("INSERT INTO staff (staff_id,login,password_hash,role,totp_secret_encrypted,mfa_enabled) VALUES (%s,%s,%s,'Data steward',%s,TRUE)", (cls.mfa_staff,'test.mfa.steward@example.invalid', password_hasher.hash('correct-password'), encrypt_totp_secret(cls.totp_secret)))
             conn.execute("INSERT INTO consents (consent_id,user_pid,consent_purpose,consent_version,consent_status,given_at,capture_method) VALUES ('CS-99801',%s,'Service use','v1.0','Given',now(),'In-app')", (cls.user1,))
             conn.execute("INSERT INTO data_requests (request_id,user_pid,handled_by,record_type,received_at) VALUES ('REQ-997',%s,%s,'Deletion request',CURRENT_DATE)", (cls.user1,cls.staff))
 
@@ -36,7 +43,9 @@ class ApiPostgresTests(unittest.TestCase):
             conn.execute("DELETE FROM users WHERE user_pid IN (%s,%s)", (cls.user1, cls.user2))
             conn.execute("UPDATE data_requests SET handled_by=NULL WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM data_requests WHERE request_id='REQ-997'")
+            conn.execute("DELETE FROM totp_challenges WHERE staff_id=%s", (cls.mfa_staff,))
             conn.execute("DELETE FROM staff WHERE staff_id=%s", (cls.staff,))
+            conn.execute("DELETE FROM staff WHERE staff_id=%s", (cls.mfa_staff,))
 
     def test_staff_login_returns_jwt_with_staff_identity(self):
         response = self.client.post('/api/v1/staff-auth/login', json={'login':'test.data.steward@example.invalid','password':'correct-password'})
@@ -68,6 +77,31 @@ class ApiPostgresTests(unittest.TestCase):
     def test_missing_token_is_rejected(self):
         response = self.client.get('/api/v1/consents')
         self.assertEqual(response.status_code, 401)
+
+    def test_totp_requires_valid_code_and_does_not_expose_secret(self):
+        login = self.client.post('/api/v1/staff-auth/login', json={'login':'test.mfa.steward@example.invalid','password':'correct-password'})
+        self.assertEqual(login.status_code, 200)
+        preauth = login.json()['preauth_token']
+        self.assertNotIn(self.totp_secret, login.text)
+        invalid = self.client.post('/api/v1/staff-auth/totp/verify', headers={'Authorization':f'Bearer {preauth}'}, json={'code':'000000'})
+        self.assertEqual(invalid.status_code, 401)
+        valid = self.client.post('/api/v1/staff-auth/totp/verify', headers={'Authorization':f'Bearer {preauth}'}, json={'code':totp_code(self.totp_secret)})
+        self.assertEqual(valid.status_code, 200)
+        self.assertIn('access_token', valid.json())
+        with db() as conn:
+            encrypted = conn.execute("SELECT totp_secret_encrypted FROM staff WHERE staff_id=%s", (self.mfa_staff,)).fetchone()[0]
+        self.assertNotEqual(encrypted, self.totp_secret.encode())
+
+    def test_totp_rejects_after_five_invalid_attempts(self):
+        login = self.client.post('/api/v1/staff-auth/login', json={'login':'test.mfa.steward@example.invalid','password':'correct-password'})
+        preauth = login.json()['preauth_token']
+        for attempt in range(4):
+            response = self.client.post('/api/v1/staff-auth/totp/verify', headers={'Authorization':f'Bearer {preauth}'}, json={'code':'000000'})
+            self.assertEqual(response.status_code, 401, attempt)
+        response = self.client.post('/api/v1/staff-auth/totp/verify', headers={'Authorization':f'Bearer {preauth}'}, json={'code':'000000'})
+        self.assertEqual(response.status_code, 429)
+        response = self.client.post('/api/v1/staff-auth/totp/verify', headers={'Authorization':f'Bearer {preauth}'}, json={'code':totp_code(self.totp_secret)})
+        self.assertEqual(response.status_code, 429)
 
 
 if __name__ == '__main__':

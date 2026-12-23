@@ -3,4 +3,5 @@ uvicorn==0.40.0
 psycopg[binary]==3.3.2
 PyJWT==2.11.0
 argon2-cffi==25.1.0
+cryptography==46.0.3
 httpx==0.28.1
