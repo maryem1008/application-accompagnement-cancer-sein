@@ -1,5 +1,7 @@
 import os
 import base64
+import hashlib
+import secrets
 import uuid
 import unittest
 from unittest.mock import patch
@@ -12,6 +14,7 @@ from cryptography.fernet import Fernet
 os.environ.setdefault("DATABASE_URL", "postgresql://postgres@localhost/cancer_sein_test")
 os.environ.setdefault("JWT_SECRET", "test-only-api-secret-32-bytes-minimum")
 os.environ.setdefault("TOTP_ENCRYPTION_KEY", Fernet.generate_key().decode())
+os.environ.setdefault("PII_ENCRYPTION_KEY", Fernet.generate_key().decode())
 
 from backend.app import app, db, encrypt_totp_secret, make_token, password_hasher, totp_code, validate_security_configuration
 
@@ -25,6 +28,8 @@ class ApiPostgresTests(unittest.TestCase):
         cls.staff = "TS-07"
         cls.mfa_staff = "TS-08"
         cls.totp_secret = base64.b32encode(os.urandom(10)).decode().rstrip("=")
+        cls.registration_phone = "+2169" + str(secrets.randbelow(10_000_000)).zfill(7)
+        cls.registration_hash = hashlib.sha256(cls.registration_phone.encode()).hexdigest()
         with db() as conn:
             conn.execute("DELETE FROM data_requests WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM consents WHERE consent_id='CS-99801'")
@@ -45,6 +50,8 @@ class ApiPostgresTests(unittest.TestCase):
             conn.execute("UPDATE data_requests SET handled_by=NULL WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM data_requests WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM totp_challenges WHERE staff_id=%s", (cls.mfa_staff,))
+            conn.execute("DELETE FROM otp_challenges WHERE phone_hash=%s", (cls.registration_hash,))
+            conn.execute("DELETE FROM users WHERE user_pid IN (SELECT user_pid FROM identities WHERE phone_hash=%s)", (cls.registration_hash,))
             conn.execute("DELETE FROM staff WHERE staff_id=%s", (cls.staff,))
             conn.execute("DELETE FROM staff WHERE staff_id=%s", (cls.mfa_staff,))
 
@@ -83,6 +90,44 @@ class ApiPostgresTests(unittest.TestCase):
         with patch('backend.app.TOTP_ENCRYPTION_KEY', None):
             with self.assertRaises(RuntimeError):
                 validate_security_configuration()
+
+    def test_registration_requires_adult_confirmation(self):
+        response = self.client.post('/api/v1/registration/request-code', json={
+            'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
+            'preferred_language': 'French', 'age_confirmed_18plus': False,
+        })
+        self.assertEqual(response.status_code, 422)
+
+    def test_registration_sms_is_expiring_limited_and_encrypts_phone(self):
+        request = self.client.post('/api/v1/registration/request-code', json={
+            'phone_number': self.registration_phone, 'age_band': '18–29', 'governorate': 'TN-11',
+            'preferred_language': 'French', 'age_confirmed_18plus': True,
+        })
+        self.assertEqual(request.status_code, 200)
+        challenge = request.json()
+        self.assertIn('simulated_code', challenge)
+        self.assertNotIn(self.registration_phone, request.text)
+        with db() as conn:
+            row = conn.execute("SELECT code_hash FROM otp_challenges WHERE challenge_id=%s", (challenge['challenge_id'],)).fetchone()
+            self.assertEqual(row[0], hashlib.sha256(challenge['simulated_code'].encode()).hexdigest())
+            encrypted = conn.execute("SELECT phone_number_encrypted FROM registration_challenges WHERE challenge_id=%s", (challenge['challenge_id'],)).fetchone()[0]
+        self.assertNotEqual(encrypted, self.registration_phone.encode())
+        for attempt in range(4):
+            response = self.client.post('/api/v1/registration/verify-code', json={'challenge_id': challenge['challenge_id'], 'code': '000000'})
+            self.assertEqual(response.status_code, 401, attempt)
+        response = self.client.post('/api/v1/registration/verify-code', json={'challenge_id': challenge['challenge_id'], 'code': '000000'})
+        self.assertEqual(response.status_code, 429)
+
+    def test_registration_expired_code_is_rejected(self):
+        request = self.client.post('/api/v1/registration/request-code', json={
+            'phone_number': self.registration_phone, 'age_band': '30–39', 'governorate': 'TN-12',
+            'preferred_language': 'MSA', 'age_confirmed_18plus': True,
+        })
+        challenge_id = request.json()['challenge_id']
+        with db() as conn:
+            conn.execute("UPDATE otp_challenges SET expires_at=now() - interval '1 second' WHERE challenge_id=%s", (challenge_id,))
+        response = self.client.post('/api/v1/registration/verify-code', json={'challenge_id': challenge_id, 'code': request.json()['simulated_code']})
+        self.assertEqual(response.status_code, 401)
 
     def test_totp_requires_valid_code_and_does_not_expose_secret(self):
         login = self.client.post('/api/v1/staff-auth/login', json={'login':'test.mfa.steward@example.invalid','password':'correct-password'})

@@ -24,8 +24,12 @@ JWT_SECRET = os.getenv("JWT_SECRET", "development-only-change-me")
 JWT_ALGORITHM = "HS256"
 JWT_MINUTES = int(os.getenv("JWT_MINUTES", "30"))
 TOTP_ENCRYPTION_KEY = os.getenv("TOTP_ENCRYPTION_KEY")
+PII_ENCRYPTION_KEY = os.getenv("PII_ENCRYPTION_KEY")
 TOTP_CHALLENGE_MINUTES = 5
 TOTP_MAX_ATTEMPTS = 5
+SMS_CHALLENGE_MINUTES = 5
+SMS_MAX_ATTEMPTS = 5
+SMS_MODE = os.getenv("SMS_MODE", "simulated")
 
 app = FastAPI(title="Application cancer du sein API", version="0.1.0")
 security = HTTPBearer(auto_error=False)
@@ -60,6 +64,26 @@ def _fernet() -> Fernet:
         return Fernet(TOTP_ENCRYPTION_KEY.encode("ascii"))
     except (ValueError, TypeError) as exc:
         raise RuntimeError("TOTP_ENCRYPTION_KEY is invalid") from exc
+
+
+def _pii_fernet() -> Fernet:
+    if not PII_ENCRYPTION_KEY:
+        raise RuntimeError("PII_ENCRYPTION_KEY is not configured")
+    try:
+        return Fernet(PII_ENCRYPTION_KEY.encode("ascii"))
+    except (ValueError, TypeError) as exc:
+        raise RuntimeError("PII_ENCRYPTION_KEY is invalid") from exc
+
+
+def encrypt_phone_number(phone_number: str) -> bytes:
+    return _pii_fernet().encrypt(phone_number.encode("utf-8"))
+
+
+def normalize_phone_number(phone_number: str) -> str:
+    normalized = phone_number.strip().replace(" ", "").replace("-", "")
+    if not normalized.startswith("+") or not normalized[1:].isdigit() or len(normalized) < 8:
+        raise HTTPException(status_code=422, detail="Invalid phone number")
+    return normalized
 
 
 def encrypt_totp_secret(secret: str) -> bytes:
@@ -123,6 +147,19 @@ class StaffLogin(BaseModel):
     password: str = Field(min_length=1)
 
 
+class RegistrationRequest(BaseModel):
+    phone_number: str
+    age_band: str = Field(pattern=r"^(18–29|30–39|40–49|50–59|60\+)$")
+    governorate: str = Field(pattern=r"^TN-[0-9]{2}$")
+    preferred_language: str = Field(pattern=r"^(Darija|French|MSA|Mixed)$")
+    age_confirmed_18plus: bool
+
+
+class RegistrationVerify(BaseModel):
+    challenge_id: str
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
 class TotpVerify(BaseModel):
     code: str = Field(pattern=r"^[0-9]{6}$")
 
@@ -141,6 +178,7 @@ class DeletionClose(BaseModel):
 @app.on_event("startup")
 def validate_security_configuration() -> None:
     _fernet()
+    _pii_fernet()
 
 
 @app.get("/health")
@@ -148,6 +186,67 @@ def health() -> dict:
     with db() as conn:
         conn.execute("SELECT 1")
     return {"status": "ok"}
+
+
+@app.post("/api/v1/registration/request-code")
+def request_registration_code(body: RegistrationRequest) -> dict:
+    if not body.age_confirmed_18plus:
+        raise HTTPException(status_code=422, detail="Age confirmation required")
+    phone_number = normalize_phone_number(body.phone_number)
+    phone_hash = hashlib.sha256(phone_number.encode("utf-8")).hexdigest()
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    with db() as conn:
+        challenge = conn.execute(
+            "INSERT INTO otp_challenges (phone_hash, code_hash, mode, expires_at) "
+            "VALUES (%s,%s,%s,now() + (%s * interval '1 minute')) RETURNING challenge_id, expires_at",
+            (phone_hash, hashlib.sha256(code.encode("ascii")).hexdigest(), SMS_MODE, SMS_CHALLENGE_MINUTES),
+        ).fetchone()
+        conn.execute(
+            "INSERT INTO registration_challenges (challenge_id, phone_number_encrypted, age_band, governorate, preferred_language) "
+            "VALUES (%s,%s,%s,%s,%s)",
+            (challenge[0], encrypt_phone_number(phone_number), body.age_band, body.governorate, body.preferred_language),
+        )
+    response = {"challenge_id": str(challenge[0]), "expires_at": challenge[1]}
+    if SMS_MODE == "simulated":
+        response["simulated_code"] = code
+    return response
+
+
+@app.post("/api/v1/registration/verify-code", status_code=201)
+def verify_registration_code(body: RegistrationVerify) -> dict:
+    with db() as conn:
+        challenge = conn.execute(
+            "SELECT o.challenge_id, o.phone_hash, o.code_hash, o.expires_at, o.attempts, o.consumed_at, "
+            "r.phone_number_encrypted, r.age_band, r.governorate, r.preferred_language "
+            "FROM otp_challenges o JOIN registration_challenges r ON r.challenge_id = o.challenge_id "
+            "WHERE o.challenge_id = %s::uuid FOR UPDATE",
+            (body.challenge_id,),
+        ).fetchone()
+        if not challenge or challenge[5] is not None or challenge[3] <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=401, detail="Invalid or expired SMS challenge")
+        if challenge[4] >= SMS_MAX_ATTEMPTS:
+            raise HTTPException(status_code=429, detail="Too many invalid SMS attempts")
+        code_hash = hashlib.sha256(body.code.encode("ascii")).hexdigest()
+        if not hmac.compare_digest(code_hash, challenge[2]):
+            attempts = challenge[4] + 1
+            conn.execute("UPDATE otp_challenges SET attempts=%s WHERE challenge_id=%s", (attempts, body.challenge_id))
+            conn.commit()
+            if attempts >= SMS_MAX_ATTEMPTS:
+                raise HTTPException(status_code=429, detail="Too many invalid SMS attempts")
+            raise HTTPException(status_code=401, detail="Invalid SMS code")
+        if conn.execute("SELECT 1 FROM identities WHERE phone_hash=%s", (challenge[1],)).fetchone():
+            raise HTTPException(status_code=409, detail="Phone number already registered")
+        user = conn.execute(
+            "INSERT INTO users (age_band,governorate,preferred_language,age_confirmed_18plus) "
+            "VALUES (%s,%s,%s,TRUE) RETURNING user_pid",
+            (challenge[7], challenge[8], challenge[9]),
+        ).fetchone()
+        conn.execute(
+            "INSERT INTO identities (user_pid,phone_number_encrypted,phone_hash) VALUES (%s,%s,%s)",
+            (user[0], challenge[6], challenge[1]),
+        )
+        conn.execute("UPDATE otp_challenges SET consumed_at=now() WHERE challenge_id=%s", (body.challenge_id,))
+    return {"user_pid": str(user[0]), "access_token": make_token(str(user[0]), "user"), "token_type": "bearer"}
 
 
 @app.post("/api/v1/staff-auth/login")

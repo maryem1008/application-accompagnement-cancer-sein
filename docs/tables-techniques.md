@@ -4,7 +4,9 @@ Ces tables sont séparées des 21 tables métier du cahier des charges. Elles so
 
 ## `otp_challenges`
 
-Stocke uniquement les défis SMS simulés. Le code n’est jamais conservé en clair : seul un hash est stocké. Les lignes expirées sont supprimables par une tâche de maintenance documentée.
+Stocke uniquement les défis SMS simulés. Le code n’est jamais conservé en clair : seul un hash est stocké. Les défis expirent après cinq minutes et sont bloqués après cinq essais invalides. En `SMS_MODE=simulated`, le code est renvoyé une seule fois dans la réponse de démonstration; un fournisseur SMS réel ne doit jamais le renvoyer à l’API cliente. Les lignes expirées sont supprimables par une tâche de maintenance documentée.
+
+Les métadonnées privées temporaires d’inscription sont dans `registration_challenges`, avec le numéro chiffré par la clé externe `PII_ENCRYPTION_KEY`. Après validation, le compte et l’identité sont créés; le défi est marqué consommé et ne peut pas être rejoué. `TOTP_ENCRYPTION_KEY` et `PII_ENCRYPTION_KEY` sont obligatoires au démarrage.
 
 ## `safety_keywords`
 

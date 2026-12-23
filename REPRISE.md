@@ -1,5 +1,18 @@
 
 
+## Phase API — tâche 5 : inscription utilisatrice par SMS simulé
+
+Les routes `POST /api/v1/registration/request-code` et `POST /api/v1/registration/verify-code` vérifient la majorité déclarée, normalisent et hachent le numéro, chiffrent le numéro avec `PII_ENCRYPTION_KEY`, expirent le défi après cinq minutes et bloquent après cinq codes invalides. En mode `SMS_MODE=simulated`, le code de démonstration est renvoyé sans jamais être stocké en clair. La validation crée l’utilisatrice et son jeton user; un défi consommé ou expiré est refusé.
+
+Migration ajoutée : `005_registration_challenges.sql`.
+
+Tests PostgreSQL réels :
+
+```text
+Ran 11 tests
+OK
+```
+
 ## Phase API — tâche 4 : configuration MFA obligatoire
 
 Le hook de démarrage FastAPI vérifie `TOTP_ENCRYPTION_KEY` avec Fernet et refuse le démarrage si la variable est absente ou invalide. Aucun secret par défaut n’est utilisé.
