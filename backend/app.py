@@ -9,6 +9,7 @@ import struct
 import time
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
+from enum import Enum
 from typing import Generator, Literal
 
 import jwt
@@ -188,11 +189,37 @@ class ProfileUpdate(BaseModel):
     preferred_language: str | None = Field(default=None, pattern=r"^(Darija|French|MSA|Mixed)$")
 
 
+class CarePhase(str, Enum):
+    PROVISIONAL = "PROVISOIRE"
+    DIAGNOSIS = "Diagnosis (PROVISOIRE)"
+    ACTIVE_TREATMENT = "Active treatment (PROVISOIRE)"
+    POST_TREATMENT = "Post-treatment (PROVISOIRE)"
+    FOLLOW_UP = "Follow-up (PROVISOIRE)"
+    REMISSION = "Remission (PROVISOIRE)"
+    RECURRENCE = "Recurrence (PROVISOIRE)"
+    PALLIATIVE_CARE = "Palliative care (PROVISOIRE)"
+
+
+class SideEffect(str, Enum):
+    PROVISIONAL = "PROVISOIRE"
+    FATIGUE = "Fatigue (PROVISOIRE)"
+    PAIN = "Pain (PROVISOIRE)"
+    NAUSEA = "Nausea (PROVISOIRE)"
+    VOMITING = "Vomiting (PROVISOIRE)"
+    APPETITE_LOSS = "Appetite loss (PROVISOIRE)"
+    INSOMNIA = "Insomnia (PROVISOIRE)"
+    HOT_FLASHES = "Hot flashes (PROVISOIRE)"
+    HAIR_LOSS = "Hair loss (PROVISOIRE)"
+    LYMPHEDEMA = "Lymphedema (PROVISOIRE)"
+    NEUROPATHY = "Neuropathy (PROVISOIRE)"
+    MOOD_CHANGES = "Mood changes (PROVISOIRE)"
+
+
 class HealthProfileUpsert(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     cancer_type: Literal["Breast", "Cervical", "Other", "Prefer not to say"]
-    care_phase: str = Field(default="PROVISOIRE", min_length=1, max_length=30)
+    care_phase: CarePhase = CarePhase.PROVISIONAL
     diagnosis_period_band: Literal["<1 yr", "1–2 yrs", "3–5 yrs", ">5 yrs", "Prefer not to say"]
     diagnosis_year: int | None = Field(default=None, ge=1950)
     treatment_types: list[Literal["Surgery", "Reconstruction", "Chemotherapy", "Radiotherapy", "Hormone therapy", "Targeted therapy", "Immunotherapy", "Prefer not to say"]] = Field(default_factory=list)
@@ -204,7 +231,7 @@ class HealthCheckinCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     checkin_date: date
-    side_effects: list[str] = Field(default_factory=list, max_length=20)
+    side_effects: list[SideEffect] = Field(default_factory=list, max_length=20)
 
 
 class DeletionClose(BaseModel):
@@ -522,7 +549,7 @@ def save_health_profile(body: HealthProfileUpsert, user: dict = Depends(current_
             "health_consent_version=EXCLUDED.health_consent_version,updated_at=now() "
             "RETURNING user_pid,cancer_type,care_phase,diagnosis_period_band,diagnosis_year,facility_type,"
             "fertility_info_interest,health_consent_version,updated_at",
-            (user["user_pid"], body.cancer_type, body.care_phase, body.diagnosis_period_band,
+            (user["user_pid"], body.cancer_type, body.care_phase.value, body.diagnosis_period_band,
              body.diagnosis_year, body.facility_type, body.fertility_info_interest, consent_version),
         ).fetchone()
         conn.execute("DELETE FROM health_profile_treatments WHERE user_pid=%s", (user["user_pid"],))
@@ -552,9 +579,7 @@ def list_health_checkins(user: dict = Depends(current_user)) -> list[dict]:
 
 @app.post("/api/v1/health/checkins", status_code=201)
 def create_health_checkin(body: HealthCheckinCreate, user: dict = Depends(current_user)) -> dict:
-    if any(not effect.strip() or len(effect) > 25 for effect in body.side_effects):
-        raise HTTPException(status_code=422, detail="Side effects must contain 1 to 25 characters")
-    side_effects = list(dict.fromkeys(effect.strip() for effect in body.side_effects))
+    side_effects = list(dict.fromkeys(effect.value for effect in body.side_effects))
     with db() as conn:
         _require_health_consent(conn, user["user_pid"])
         checkin = conn.execute(

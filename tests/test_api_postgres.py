@@ -131,20 +131,37 @@ class ApiPostgresTests(unittest.TestCase):
             'status': 'Given', 'capture_method': 'In-app',
         })
         self.assertEqual(consent.status_code, 201)
-        saved = self.client.put('/api/v1/health/profile', headers=headers, json=profile_body)
+        invalid_phase = dict(profile_body, care_phase='Unlisted phase')
+        self.assertEqual(self.client.put('/api/v1/health/profile', headers=headers, json=invalid_phase).status_code, 422)
+        valid_phase = dict(profile_body, care_phase='Diagnosis (PROVISOIRE)')
+        saved = self.client.put('/api/v1/health/profile', headers=headers, json=valid_phase)
         self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json()['care_phase'], 'Diagnosis (PROVISOIRE)')
         self.assertEqual(saved.json()['health_consent_version'], 'v1.0')
+        with db() as conn:
+            with self.assertRaises(psycopg.errors.CheckViolation):
+                with conn.transaction():
+                    conn.execute("UPDATE health_profiles SET care_phase='Unlisted phase' WHERE user_pid=%s", (self.profile_user,))
         read_back = self.client.get('/api/v1/health/profile', headers=headers)
         self.assertEqual(read_back.status_code, 200)
         self.assertEqual(read_back.json()['treatment_types'], ['Prefer not to say'])
 
+        invalid_effect = self.client.post('/api/v1/health/checkins', headers=headers, json={
+            'checkin_date': '2026-12-23', 'side_effects': ['Unlisted effect'],
+        })
+        self.assertEqual(invalid_effect.status_code, 422)
         checkin = self.client.post('/api/v1/health/checkins', headers=headers, json={
-            'checkin_date': '2026-12-23', 'side_effects': ['PROVISOIRE'],
+            'checkin_date': '2026-12-23', 'side_effects': ['Appetite loss (PROVISOIRE)'],
         })
         self.assertEqual(checkin.status_code, 201)
+        with db() as conn:
+            with self.assertRaises(psycopg.errors.CheckViolation):
+                with conn.transaction():
+                    conn.execute("INSERT INTO checkin_side_effects (checkin_id,side_effect) VALUES (%s,'Unlisted effect')", (checkin.json()['checkin_id'],))
         history = self.client.get('/api/v1/health/checkins', headers=headers)
         self.assertEqual(history.status_code, 200)
-        self.assertEqual(history.json()[0]['side_effects'], ['PROVISOIRE'])
+        created_checkin = next(row for row in history.json() if row['checkin_id'] == checkin.json()['checkin_id'])
+        self.assertEqual(created_checkin['side_effects'], ['Appetite loss (PROVISOIRE)'])
 
         consent_id = consent.json()['consent_id']
         withdrawn = self.client.post(f'/api/v1/consents/{consent_id}/withdraw', headers=headers)

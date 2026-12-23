@@ -1,5 +1,11 @@
 
 
+## Correctif — catalogues santé fermés et provisoires
+
+Le parcours (`care_phase`) et les effets secondaires (`side_effects`) sont limités côté API à des catalogues fermés dont chaque libellé porte `PROVISOIRE`. La migration `008_provisional_health_catalogs.sql` ajoute également des contraintes PostgreSQL; la colonne `side_effect` passe à `VARCHAR(40)` pour les libellés plus longs. Le document technique précise que les catalogues AT-007 et AT-073 restent à valider.
+
+Tests PostgreSQL/API : valeurs hors liste rejetées par l’API et par les contraintes SQL; valeurs provisoires acceptées, dont `Appetite loss (PROVISOIRE)`. Suite complète : 17 tests API et 7 tests de base réussis.
+
 ## Correctif — consentement service requis à l’inscription
 
 L’inscription exige `service_consent_given=true` et une version valide avant de créer un défi SMS. La version est conservée dans `registration_challenges`; après validation du code, le consentement `Service use` au statut `Given` est enregistré avec le compte dans la même transaction. Migration : `007_registration_service_consent.sql`.

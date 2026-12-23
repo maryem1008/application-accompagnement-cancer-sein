@@ -12,6 +12,8 @@ Les métadonnées privées temporaires d’inscription sont dans `registration_c
 
 Les routes de parcours et de bilans vérifient que le consentement `Health data` le plus récent est au statut `Given`, avant toute lecture ou écriture. Le retrait ou un refus ultérieur bloque l’espace santé. La version du consentement est déterminée par le serveur et copiée dans `health_profiles.health_consent_version`.
 
+Les champs `health_profiles.care_phase` et `checkin_side_effects.side_effect` sont limités aux valeurs provisoires explicitement énumérées dans `database/migrations/008_provisional_health_catalogs.sql`; l’API les valide également avant toute écriture. Chaque libellé porte la mention `PROVISOIRE`, y compris la valeur générique. Ces catalogues ne constituent pas un référentiel clinique validé : les remplacer après validation des référentiels AT-007 et AT-073. La colonne `side_effect` accepte jusqu’à 40 caractères afin de stocker ces libellés sans troncature.
+
 ## Bibliothèque médicale
 
 Les routes de bibliothèque ne publient que les fiches `Clinically approved` et non expirées. Les fiches fictives restent masquées, sauf si `DEMO_MODE=true`; dans ce cas, chaque fiche et son détail portent `is_fictional`, `demo_only` et l’avertissement « CONTENU FICTIF — DÉMONSTRATION UNIQUEMENT ». La liste se filtre par langue, sujet et mot-clé; le détail expose la source, la date de revue et le niveau de preuve. La mise en cache hors ligne relève du client mobile, pas de cette API.
