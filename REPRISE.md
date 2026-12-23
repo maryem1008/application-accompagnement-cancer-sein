@@ -1,5 +1,11 @@
 
 
+## Phase API — tâche 7 : espace santé protégé par consentement
+
+Les routes de parcours (`/api/v1/health/profile`) et de bilans (`/api/v1/health/checkins`) exigent un consentement `Health data` le plus récent au statut `Given`. La version est enregistrée par le serveur; lecture et écriture sont bloquées après retrait ou refus. La migration `006_health_diagnosis_period_length.sql` corrige le `VARCHAR(10)` incompatible avec la valeur prévue « Prefer not to say ».
+
+Tests PostgreSQL/API réels : 13 tests API et 7 tests de base, tous réussis.
+
 ## Phase API — tâche 6 : profil pseudonyme
 
 `GET /api/v1/profile` et `PATCH /api/v1/profile` lisent et modifient les champs autorisés du profil (`age_band`, `governorate`, `preferred_language`). Les gouvernorats sont limités aux 24 codes tunisiens. Le profil est scindé de l’identité : aucun numéro ni nom n’est retourné; le jeton détermine le compte modifié.

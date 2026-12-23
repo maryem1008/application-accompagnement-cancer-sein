@@ -8,8 +8,8 @@ import secrets
 import struct
 import time
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
-from typing import Generator
+from datetime import date, datetime, timedelta, timezone
+from typing import Generator, Literal
 
 import jwt
 import psycopg
@@ -165,10 +165,12 @@ class TotpVerify(BaseModel):
 
 
 class ConsentCreate(BaseModel):
-    consent_purpose: str
-    consent_version: str
+    model_config = ConfigDict(extra="forbid")
+
+    consent_purpose: Literal["Service use", "Health data", "Research interview", "Survey", "Usability test", "Recording"]
+    consent_version: str = Field(pattern=r"^v[0-9]+\.[0-9]+$")
     status: str = Field(pattern="^(Given|Refused)$")
-    capture_method: str = "In-app"
+    capture_method: str = Field(default="In-app", pattern="^(In-app|Written form|Recorded verbal)$")
 
 
 class ProfileUpdate(BaseModel):
@@ -177,6 +179,25 @@ class ProfileUpdate(BaseModel):
     age_band: str | None = Field(default=None, pattern=r"^(18–29|30–39|40–49|50–59|60\+)$")
     governorate: str | None = Field(default=None, pattern=r"^TN-(11|12|13|14|21|22|23|31|32|33|34|41|42|43|51|52|53|61|71|72|73|81|82|83)$")
     preferred_language: str | None = Field(default=None, pattern=r"^(Darija|French|MSA|Mixed)$")
+
+
+class HealthProfileUpsert(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cancer_type: Literal["Breast", "Cervical", "Other", "Prefer not to say"]
+    care_phase: str = Field(default="PROVISOIRE", min_length=1, max_length=30)
+    diagnosis_period_band: Literal["<1 yr", "1–2 yrs", "3–5 yrs", ">5 yrs", "Prefer not to say"]
+    diagnosis_year: int | None = Field(default=None, ge=1950)
+    treatment_types: list[Literal["Surgery", "Reconstruction", "Chemotherapy", "Radiotherapy", "Hormone therapy", "Targeted therapy", "Immunotherapy", "Prefer not to say"]] = Field(default_factory=list)
+    facility_type: Literal["Public hospital", "Private clinic", "Abroad", "Prefer not to say"]
+    fertility_info_interest: bool | None = None
+
+
+class HealthCheckinCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    checkin_date: date
+    side_effects: list[str] = Field(default_factory=list, max_length=20)
 
 
 class DeletionClose(BaseModel):
@@ -383,6 +404,100 @@ def withdraw_consent(consent_id: str, user: dict = Depends(current_user)) -> dic
     if not row:
         raise HTTPException(status_code=404, detail="Consent not found")
     return {"consent_id": row[0], "consent_status": row[1]}
+
+
+def _require_health_consent(conn: psycopg.Connection, user_pid: str) -> str:
+    consent = conn.execute(
+        "SELECT consent_status, consent_version FROM consents "
+        "WHERE user_pid=%s AND consent_purpose='Health data' "
+        "ORDER BY given_at DESC, consent_id DESC LIMIT 1",
+        (user_pid,),
+    ).fetchone()
+    if not consent or consent[0] != "Given":
+        raise HTTPException(status_code=403, detail="Active health-data consent required")
+    return consent[1]
+
+
+@app.get("/api/v1/health/profile")
+def get_health_profile(user: dict = Depends(current_user)) -> dict:
+    with db() as conn:
+        _require_health_consent(conn, user["user_pid"])
+        row = conn.execute(
+            "SELECT user_pid,cancer_type,care_phase,diagnosis_period_band,diagnosis_year,facility_type,"
+            "fertility_info_interest,health_consent_version,updated_at FROM health_profiles WHERE user_pid=%s",
+            (user["user_pid"],),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Health profile not found")
+        treatments = conn.execute(
+            "SELECT treatment_type FROM health_profile_treatments WHERE user_pid=%s ORDER BY treatment_type",
+            (user["user_pid"],),
+        ).fetchall()
+    result = dict(zip(("user_pid", "cancer_type", "care_phase", "diagnosis_period_band", "diagnosis_year", "facility_type", "fertility_info_interest", "health_consent_version", "updated_at"), row))
+    result["treatment_types"] = [treatment[0] for treatment in treatments]
+    return result
+
+
+@app.put("/api/v1/health/profile")
+def save_health_profile(body: HealthProfileUpsert, user: dict = Depends(current_user)) -> dict:
+    if body.diagnosis_year is not None and body.diagnosis_year > datetime.now(timezone.utc).year:
+        raise HTTPException(status_code=422, detail="Diagnosis year cannot be in the future")
+    with db() as conn:
+        consent_version = _require_health_consent(conn, user["user_pid"])
+        row = conn.execute(
+            "INSERT INTO health_profiles (user_pid,cancer_type,care_phase,diagnosis_period_band,diagnosis_year,"
+            "facility_type,fertility_info_interest,health_consent_version) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
+            "ON CONFLICT (user_pid) DO UPDATE SET cancer_type=EXCLUDED.cancer_type,care_phase=EXCLUDED.care_phase,"
+            "diagnosis_period_band=EXCLUDED.diagnosis_period_band,diagnosis_year=EXCLUDED.diagnosis_year,"
+            "facility_type=EXCLUDED.facility_type,fertility_info_interest=EXCLUDED.fertility_info_interest,"
+            "health_consent_version=EXCLUDED.health_consent_version,updated_at=now() "
+            "RETURNING user_pid,cancer_type,care_phase,diagnosis_period_band,diagnosis_year,facility_type,"
+            "fertility_info_interest,health_consent_version,updated_at",
+            (user["user_pid"], body.cancer_type, body.care_phase, body.diagnosis_period_band,
+             body.diagnosis_year, body.facility_type, body.fertility_info_interest, consent_version),
+        ).fetchone()
+        conn.execute("DELETE FROM health_profile_treatments WHERE user_pid=%s", (user["user_pid"],))
+        for treatment in dict.fromkeys(body.treatment_types):
+            conn.execute(
+                "INSERT INTO health_profile_treatments (user_pid,treatment_type) VALUES (%s,%s)",
+                (user["user_pid"], treatment),
+            )
+    result = dict(zip(("user_pid", "cancer_type", "care_phase", "diagnosis_period_band", "diagnosis_year", "facility_type", "fertility_info_interest", "health_consent_version", "updated_at"), row))
+    result["treatment_types"] = list(dict.fromkeys(body.treatment_types))
+    return result
+
+
+@app.get("/api/v1/health/checkins")
+def list_health_checkins(user: dict = Depends(current_user)) -> list[dict]:
+    with db() as conn:
+        _require_health_consent(conn, user["user_pid"])
+        rows = conn.execute(
+            "SELECT h.checkin_id,h.checkin_date,COALESCE(array_agg(s.side_effect ORDER BY s.side_effect) "
+            "FILTER (WHERE s.side_effect IS NOT NULL),ARRAY[]::varchar[]) "
+            "FROM health_checkins h LEFT JOIN checkin_side_effects s ON s.checkin_id=h.checkin_id "
+            "WHERE h.user_pid=%s GROUP BY h.checkin_id ORDER BY h.checkin_date DESC,h.checkin_id DESC",
+            (user["user_pid"],),
+        ).fetchall()
+    return [dict(zip(("checkin_id", "checkin_date", "side_effects"), row)) for row in rows]
+
+
+@app.post("/api/v1/health/checkins", status_code=201)
+def create_health_checkin(body: HealthCheckinCreate, user: dict = Depends(current_user)) -> dict:
+    if any(not effect.strip() or len(effect) > 25 for effect in body.side_effects):
+        raise HTTPException(status_code=422, detail="Side effects must contain 1 to 25 characters")
+    side_effects = list(dict.fromkeys(effect.strip() for effect in body.side_effects))
+    with db() as conn:
+        _require_health_consent(conn, user["user_pid"])
+        checkin = conn.execute(
+            "INSERT INTO health_checkins (user_pid,checkin_date) VALUES (%s,%s) RETURNING checkin_id,checkin_date",
+            (user["user_pid"], body.checkin_date),
+        ).fetchone()
+        for effect in side_effects:
+            conn.execute(
+                "INSERT INTO checkin_side_effects (checkin_id,side_effect) VALUES (%s,%s)",
+                (checkin[0], effect),
+            )
+    return {"checkin_id": str(checkin[0]), "checkin_date": checkin[1], "side_effects": side_effects}
 
 
 @app.post("/api/v1/data-requests/{request_id}/close")

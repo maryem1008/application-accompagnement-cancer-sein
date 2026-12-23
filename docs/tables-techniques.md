@@ -8,6 +8,10 @@ Stocke uniquement les défis SMS simulés. Le code n’est jamais conservé en c
 
 Les métadonnées privées temporaires d’inscription sont dans `registration_challenges`, avec le numéro chiffré par la clé externe `PII_ENCRYPTION_KEY`. Après validation, le compte et l’identité sont créés; le défi est marqué consommé et ne peut pas être rejoué. `JWT_SECRET` (au moins 32 octets), `TOTP_ENCRYPTION_KEY` et `PII_ENCRYPTION_KEY` sont obligatoires au démarrage. Ils sont générés et conservés dans le gestionnaire de secrets du déploiement, jamais dans Git; aucune valeur de repli n’est utilisée.
 
+## Accès aux données de santé
+
+Les routes de parcours et de bilans vérifient que le consentement `Health data` le plus récent est au statut `Given`, avant toute lecture ou écriture. Le retrait ou un refus ultérieur bloque l’espace santé. La version du consentement est déterminée par le serveur et copiée dans `health_profiles.health_consent_version`.
+
 ## `safety_keywords`
 
 Stocke les mots-clés de détresse synchronisables en français, arabe, darija et valeurs mixtes. La copie locale chiffrée du mobile est la source de détection hors ligne par défaut. Les versions permettent de synchroniser les ajouts, retraits et remplacements.

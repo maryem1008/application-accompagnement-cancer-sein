@@ -5,3 +5,4 @@
 \i database/migrations/003_access_log_append_only.sql
 \i database/migrations/004_staff_totp_challenges.sql
 \i database/migrations/005_registration_challenges.sql
+\i database/migrations/006_health_diagnosis_period_length.sql

@@ -47,6 +47,7 @@ class ApiPostgresTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         with db() as conn:
+            conn.execute("DELETE FROM consents WHERE consent_id='CS-99801' OR user_pid IN (%s,%s,%s)", (cls.user1, cls.user2, cls.profile_user))
             conn.execute("DELETE FROM users WHERE user_pid IN (%s,%s,%s)", (cls.user1, cls.user2, cls.profile_user))
             conn.execute("UPDATE data_requests SET handled_by=NULL WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM data_requests WHERE request_id='REQ-997'")
@@ -73,6 +74,48 @@ class ApiPostgresTests(unittest.TestCase):
         staff_token = make_token(self.staff, 'staff', 'Data steward')
         response = self.client.get('/api/v1/consents', headers={'Authorization':f'Bearer {staff_token}'})
         self.assertEqual(response.status_code, 403)
+
+    def test_health_profile_and_checkins_require_health_consent(self):
+        token = make_token(self.profile_user, 'user')
+        headers = {'Authorization': f'Bearer {token}'}
+        profile_body = {
+            'cancer_type': 'Breast', 'care_phase': 'PROVISOIRE',
+            'diagnosis_period_band': 'Prefer not to say', 'diagnosis_year': None,
+            'treatment_types': ['Prefer not to say'], 'facility_type': 'Prefer not to say',
+            'fertility_info_interest': None,
+        }
+        self.assertEqual(self.client.get('/api/v1/health/profile', headers=headers).status_code, 403)
+        self.assertEqual(self.client.put('/api/v1/health/profile', headers=headers, json=profile_body).status_code, 403)
+        self.assertEqual(self.client.get('/api/v1/health/checkins', headers=headers).status_code, 403)
+        self.assertEqual(self.client.post('/api/v1/health/checkins', headers=headers, json={
+            'checkin_date': '2026-12-23', 'side_effects': ['PROVISOIRE'],
+        }).status_code, 403)
+
+        consent = self.client.post('/api/v1/consents', headers=headers, json={
+            'consent_purpose': 'Health data', 'consent_version': 'v1.0',
+            'status': 'Given', 'capture_method': 'In-app',
+        })
+        self.assertEqual(consent.status_code, 201)
+        saved = self.client.put('/api/v1/health/profile', headers=headers, json=profile_body)
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json()['health_consent_version'], 'v1.0')
+        read_back = self.client.get('/api/v1/health/profile', headers=headers)
+        self.assertEqual(read_back.status_code, 200)
+        self.assertEqual(read_back.json()['treatment_types'], ['Prefer not to say'])
+
+        checkin = self.client.post('/api/v1/health/checkins', headers=headers, json={
+            'checkin_date': '2026-12-23', 'side_effects': ['PROVISOIRE'],
+        })
+        self.assertEqual(checkin.status_code, 201)
+        history = self.client.get('/api/v1/health/checkins', headers=headers)
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(history.json()[0]['side_effects'], ['PROVISOIRE'])
+
+        consent_id = consent.json()['consent_id']
+        withdrawn = self.client.post(f'/api/v1/consents/{consent_id}/withdraw', headers=headers)
+        self.assertEqual(withdrawn.status_code, 200)
+        self.assertEqual(self.client.get('/api/v1/health/profile', headers=headers).status_code, 403)
+        self.assertEqual(self.client.get('/api/v1/health/checkins', headers=headers).status_code, 403)
 
     def test_deletion_uses_staff_identity_from_jwt_not_body(self):
         token = make_token(self.staff, 'staff', 'Data steward')
