@@ -17,7 +17,7 @@ from argon2 import PasswordHasher
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres@localhost/cancer_sein_test")
 JWT_SECRET = os.getenv("JWT_SECRET")
@@ -171,6 +171,14 @@ class ConsentCreate(BaseModel):
     capture_method: str = "In-app"
 
 
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    age_band: str | None = Field(default=None, pattern=r"^(18–29|30–39|40–49|50–59|60\+)$")
+    governorate: str | None = Field(default=None, pattern=r"^TN-(11|12|13|14|21|22|23|31|32|33|34|41|42|43|51|52|53|61|71|72|73|81|82|83)$")
+    preferred_language: str | None = Field(default=None, pattern=r"^(Darija|French|MSA|Mixed)$")
+
+
 class DeletionClose(BaseModel):
     outcome: str | None = None
 
@@ -188,6 +196,35 @@ def health() -> dict:
     with db() as conn:
         conn.execute("SELECT 1")
     return {"status": "ok"}
+
+
+@app.get("/api/v1/profile")
+def get_profile(user: dict = Depends(current_user)) -> dict:
+    with db() as conn:
+        row = conn.execute(
+            "SELECT user_pid, age_band, governorate, preferred_language FROM users WHERE user_pid=%s",
+            (user["user_pid"],),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return dict(zip(("user_pid", "age_band", "governorate", "preferred_language"), row))
+
+
+@app.patch("/api/v1/profile")
+def update_profile(body: ProfileUpdate, user: dict = Depends(current_user)) -> dict:
+    changes = body.model_dump(exclude_unset=True)
+    if not changes or any(value is None for value in changes.values()):
+        raise HTTPException(status_code=422, detail="At least one non-null profile field is required")
+    assignments = ", ".join(f"{field}=%s" for field in changes)
+    values = [*changes.values(), user["user_pid"]]
+    with db() as conn:
+        row = conn.execute(
+            f"UPDATE users SET {assignments} WHERE user_pid=%s RETURNING user_pid,age_band,governorate,preferred_language",
+            values,
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return dict(zip(("user_pid", "age_band", "governorate", "preferred_language"), row))
 
 
 @app.post("/api/v1/registration/request-code")

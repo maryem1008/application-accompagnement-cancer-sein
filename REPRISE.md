@@ -1,5 +1,11 @@
 
 
+## Phase API — tâche 6 : profil pseudonyme
+
+`GET /api/v1/profile` et `PATCH /api/v1/profile` lisent et modifient les champs autorisés du profil (`age_band`, `governorate`, `preferred_language`). Les gouvernorats sont limités aux 24 codes tunisiens. Le profil est scindé de l’identité : aucun numéro ni nom n’est retourné; le jeton détermine le compte modifié.
+
+Tests PostgreSQL/API réels : 12 tests API et 7 tests de base, tous réussis.
+
 ## Phase API — tâche 5 : inscription utilisatrice par SMS simulé
 
 Les routes `POST /api/v1/registration/request-code` et `POST /api/v1/registration/verify-code` vérifient la majorité déclarée, normalisent et hachent le numéro, chiffrent le numéro avec `PII_ENCRYPTION_KEY`, expirent le défi après cinq minutes et bloquent après cinq codes invalides. En mode `SMS_MODE=simulated`, le code de démonstration est renvoyé sans jamais être stocké en clair. La validation crée l’utilisatrice et son jeton user; un défi consommé ou expiré est refusé.

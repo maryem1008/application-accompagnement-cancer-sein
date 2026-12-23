@@ -25,6 +25,7 @@ class ApiPostgresTests(unittest.TestCase):
         cls.client = TestClient(app)
         cls.user1 = str(uuid.uuid4())
         cls.user2 = str(uuid.uuid4())
+        cls.profile_user = str(uuid.uuid4())
         cls.staff = "TS-07"
         cls.mfa_staff = "TS-08"
         cls.totp_secret = base64.b32encode(os.urandom(10)).decode().rstrip("=")
@@ -36,7 +37,7 @@ class ApiPostgresTests(unittest.TestCase):
             conn.execute("DELETE FROM users WHERE user_pid IN (SELECT user_pid FROM identities WHERE phone_hash IN (%s,%s))", ('c'*64,'d'*64))
             conn.execute("DELETE FROM totp_challenges WHERE staff_id IN (%s,%s)", (cls.staff, cls.mfa_staff))
             conn.execute("DELETE FROM staff WHERE staff_id IN (%s,%s)", (cls.staff, cls.mfa_staff))
-            conn.execute("INSERT INTO users (user_pid,age_band,governorate,preferred_language,age_confirmed_18plus) VALUES (%s,'30–39','TN-11','French',TRUE),(%s,'40–49','TN-12','MSA',TRUE)", (cls.user1, cls.user2))
+            conn.execute("INSERT INTO users (user_pid,age_band,governorate,preferred_language,age_confirmed_18plus) VALUES (%s,'30–39','TN-11','French',TRUE),(%s,'40–49','TN-12','MSA',TRUE),(%s,'30–39','TN-11','French',TRUE)", (cls.user1, cls.user2, cls.profile_user))
             conn.execute("INSERT INTO identities (user_pid,phone_number_encrypted,phone_hash) VALUES (%s,decode('00','hex'),%s),(%s,decode('00','hex'),%s)", (cls.user1,'c'*64,cls.user2,'d'*64))
             conn.execute("INSERT INTO staff (staff_id,login,password_hash,role,mfa_enabled) VALUES (%s,%s,%s,'Data steward',FALSE)", (cls.staff,'test.data.steward@example.invalid', password_hasher.hash('correct-password')))
             conn.execute("INSERT INTO staff (staff_id,login,password_hash,role,totp_secret_encrypted,mfa_enabled) VALUES (%s,%s,%s,'Data steward',%s,TRUE)", (cls.mfa_staff,'test.mfa.steward@example.invalid', password_hasher.hash('correct-password'), encrypt_totp_secret(cls.totp_secret)))
@@ -46,7 +47,7 @@ class ApiPostgresTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         with db() as conn:
-            conn.execute("DELETE FROM users WHERE user_pid IN (%s,%s)", (cls.user1, cls.user2))
+            conn.execute("DELETE FROM users WHERE user_pid IN (%s,%s,%s)", (cls.user1, cls.user2, cls.profile_user))
             conn.execute("UPDATE data_requests SET handled_by=NULL WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM data_requests WHERE request_id='REQ-997'")
             conn.execute("DELETE FROM totp_challenges WHERE staff_id=%s", (cls.mfa_staff,))
@@ -85,6 +86,28 @@ class ApiPostgresTests(unittest.TestCase):
     def test_missing_token_is_rejected(self):
         response = self.client.get('/api/v1/consents')
         self.assertEqual(response.status_code, 401)
+
+    def test_profile_read_update_validation_and_user_isolation(self):
+        token1 = make_token(self.profile_user, 'user')
+        token2 = make_token(self.user2, 'user')
+        headers1 = {'Authorization': f'Bearer {token1}'}
+        headers2 = {'Authorization': f'Bearer {token2}'}
+        profile = self.client.get('/api/v1/profile', headers=headers1)
+        self.assertEqual(profile.status_code, 200)
+        self.assertEqual(set(profile.json()), {'user_pid', 'age_band', 'governorate', 'preferred_language'})
+        self.assertNotIn('phone_number', profile.json())
+        updated = self.client.patch('/api/v1/profile', headers=headers1, json={
+            'age_band': '50–59', 'governorate': 'TN-83', 'preferred_language': 'Darija',
+        })
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json()['governorate'], 'TN-83')
+        other = self.client.get('/api/v1/profile', headers=headers2)
+        self.assertEqual(other.json()['age_band'], '40–49')
+        self.assertEqual(other.json()['governorate'], 'TN-12')
+        invalid = self.client.patch('/api/v1/profile', headers=headers1, json={'governorate': 'TN-99'})
+        self.assertEqual(invalid.status_code, 422)
+        forbidden_field = self.client.patch('/api/v1/profile', headers=headers1, json={'phone_number': '+21612345678'})
+        self.assertEqual(forbidden_field.status_code, 422)
 
     def test_startup_rejects_missing_required_secrets(self):
         for setting in ('JWT_SECRET', 'TOTP_ENCRYPTION_KEY', 'PII_ENCRYPTION_KEY'):
