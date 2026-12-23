@@ -2,6 +2,7 @@ import os
 import base64
 import uuid
 import unittest
+from unittest.mock import patch
 
 import psycopg
 from fastapi.testclient import TestClient
@@ -12,7 +13,7 @@ os.environ.setdefault("DATABASE_URL", "postgresql://postgres@localhost/cancer_se
 os.environ.setdefault("JWT_SECRET", "test-only-api-secret-32-bytes-minimum")
 os.environ.setdefault("TOTP_ENCRYPTION_KEY", Fernet.generate_key().decode())
 
-from backend.app import app, db, encrypt_totp_secret, make_token, password_hasher, totp_code
+from backend.app import app, db, encrypt_totp_secret, make_token, password_hasher, totp_code, validate_security_configuration
 
 
 class ApiPostgresTests(unittest.TestCase):
@@ -77,6 +78,11 @@ class ApiPostgresTests(unittest.TestCase):
     def test_missing_token_is_rejected(self):
         response = self.client.get('/api/v1/consents')
         self.assertEqual(response.status_code, 401)
+
+    def test_startup_rejects_missing_totp_encryption_key(self):
+        with patch('backend.app.TOTP_ENCRYPTION_KEY', None):
+            with self.assertRaises(RuntimeError):
+                validate_security_configuration()
 
     def test_totp_requires_valid_code_and_does_not_expose_secret(self):
         login = self.client.post('/api/v1/staff-auth/login', json={'login':'test.mfa.steward@example.invalid','password':'correct-password'})

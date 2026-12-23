@@ -138,6 +138,11 @@ class DeletionClose(BaseModel):
     outcome: str | None = None
 
 
+@app.on_event("startup")
+def validate_security_configuration() -> None:
+    _fernet()
+
+
 @app.get("/health")
 def health() -> dict:
     with db() as conn:
