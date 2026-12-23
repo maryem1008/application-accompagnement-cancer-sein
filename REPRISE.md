@@ -1,5 +1,16 @@
 
 
+## Phase API — tâche 3 : rejeu TOTP et enrôlement documentés
+
+Un défi TOTP marqué `verified_at` est désormais explicitement testé comme non réutilisable : le même pré-authentification et le même code renvoient `401`. La procédure de création du secret staff est documentée dans `docs/tables-techniques.md` : génération aléatoire Base32 hors dépôt, remise unique par canal sécurisé, chiffrement côté serveur avec `TOTP_ENCRYPTION_KEY`, stockage paramétré du seul ciphertext et destruction du clair.
+
+Test PostgreSQL réel :
+
+```text
+Ran 7 tests
+OK
+```
+
 ## Phase API — tâche 2 : TOTP staff terminée
 
 La connexion staff MFA renvoie maintenant un jeton de pré-authentification lié à un défi serveur de 5 minutes. La route `POST /api/v1/staff-auth/totp/verify` exige un code à 6 chiffres valide, vérifie le secret TOTP déchiffré avec la clé externe `TOTP_ENCRYPTION_KEY`, marque le défi comme consommé et ne délivre le jeton staff qu’après succès.

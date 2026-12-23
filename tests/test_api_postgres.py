@@ -88,6 +88,8 @@ class ApiPostgresTests(unittest.TestCase):
         valid = self.client.post('/api/v1/staff-auth/totp/verify', headers={'Authorization':f'Bearer {preauth}'}, json={'code':totp_code(self.totp_secret)})
         self.assertEqual(valid.status_code, 200)
         self.assertIn('access_token', valid.json())
+        replay = self.client.post('/api/v1/staff-auth/totp/verify', headers={'Authorization':f'Bearer {preauth}'}, json={'code':totp_code(self.totp_secret)})
+        self.assertEqual(replay.status_code, 401)
         with db() as conn:
             encrypted = conn.execute("SELECT totp_secret_encrypted FROM staff WHERE staff_id=%s", (self.mfa_staff,)).fetchone()[0]
         self.assertNotEqual(encrypted, self.totp_secret.encode())

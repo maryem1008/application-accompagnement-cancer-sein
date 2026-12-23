@@ -22,6 +22,21 @@ File serveur de suivi des événements de détresse détectés hors ligne. Le pa
 
 Le secret TOTP du personnel est stocké dans `staff.totp_secret_encrypted` sous forme `BYTEA` chiffrée côté serveur. La clé de chiffrement provient d’une variable d’environnement injectée au déploiement et n’est jamais incluse dans Git, les migrations, les données fictives ou le ZIP. Le secret n’est jamais écrit dans les logs ni retourné par l’API.
 
+### Création et enrôlement d’un secret
+
+L’administrateur génère le secret sur une machine d’administration, jamais dans Git ni dans les journaux :
+
+```bash
+python3 - <<'PY'
+import base64, secrets
+print(base64.b32encode(secrets.token_bytes(20)).decode().rstrip('='))
+PY
+```
+
+La valeur affichée est saisie directement dans le gestionnaire de secrets de l’outil d’enrôlement, avec `TOTP_ENCRYPTION_KEY` déjà injectée. L’outil appelle `encrypt_totp_secret()` puis écrit uniquement le résultat chiffré dans `staff.totp_secret_encrypted` avec une requête paramétrée. Il remet le secret en clair une seule fois au membre du staff via un canal sécurisé pour l’ajouter à son application TOTP; il ne l’enregistre pas dans un fichier, une commande historisée ou un ticket. L’enrôlement est vérifié par un code TOTP, puis le secret en clair est détruit de la session d’administration.
+
+Une nouvelle clé TOTP est générée lors d’une rotation de secret ou après révocation. La clé de chiffrement Fernet reste dans le gestionnaire de secrets; sa rotation nécessite un processus de déchiffrement-rechiffrement contrôlé, sans export du secret en clair.
+
 Le déploiement devra documenter :
 
 1. création de la clé hors dépôt ;
