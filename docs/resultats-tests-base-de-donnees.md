@@ -6,21 +6,11 @@ Date d’exécution : 2026-12-23.
 
 - PostgreSQL 16.16 installé dans la sandbox.
 - Base de test isolée : `cancer_sein_test`.
-- Base recréée avant l’exécution pour éviter toute donnée résiduelle.
+- Base recréée avant l’exécution initiale pour éviter toute donnée résiduelle.
 
-## Commandes exécutées
+## Chargement réel
 
-```bash
-sudo -u postgres dropdb --if-exists cancer_sein_test
-sudo -u postgres createdb cancer_sein_test
-sudo -u postgres psql -v ON_ERROR_STOP=1 -d cancer_sein_test -f database/migrations/001_initial_schema.sql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -d cancer_sein_test -f database/migrations/002_execute_deletion_request.sql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -d cancer_sein_test -f database/migrations/003_access_log_append_only.sql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -d cancer_sein_test -f database/seeds/fixtures.sql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -d cancer_sein_test -f tests/postgres_integration.sql
-```
-
-## Chargement réel des fixtures
+Les migrations `001_initial_schema.sql`, `002_execute_deletion_request.sql` et `003_access_log_append_only.sql` ont été exécutées avec `ON_ERROR_STOP=1`, puis `database/seeds/fixtures.sql` a été chargé.
 
 ```text
 users=200
@@ -29,9 +19,15 @@ organisations=30
 messages=500
 ```
 
-Les fiches sont fictives et portent le texte `Contenu fictif – non validé`. Les numéros et identités sont manifestement fictifs.
-
 ## Résultats d’intégration PostgreSQL
+
+Commande :
+
+```bash
+sudo -u postgres psql -v ON_ERROR_STOP=1 -d cancer_sein_test -f tests/postgres_integration.sql
+```
+
+Sortie fonctionnelle :
 
 ```text
 PASS check_age_band
@@ -42,10 +38,9 @@ PASS data_steward_deletion_cascade_and_proofs
 PASS non_data_steward_rejected
 PASS access_log_update_rejected
 PASS access_log_delete_rejected
+PASS complete_user_deletion_health_checkin_chat_safety_game_survey
 ROLLBACK
 ```
-
-Le `ROLLBACK` final laisse la base de test propre après les scénarios d’intégration. Les fixtures restent chargées dans la base et les compteurs finaux sont `users=200`, `kb_items=50`, `organisations=30`, `messages=500`.
 
 ## Vérifications réalisées
 
@@ -53,14 +48,8 @@ La contrainte d’âge rejette une valeur hors liste. Une identité qui référe
 
 La fonction `execute_deletion_request` accepte uniquement un compte actif ayant le rôle `Data steward`. Elle supprime le compte et les données personnelles en cascade, met à NULL les liens conservés comme preuve, puis clôture la demande. Un compte `Admin` est rejeté.
 
+Le scénario complet crée une utilisatrice avec profil santé, traitement, bilan, effet secondaire, session de conversation, message, alerte de sécurité, tentative de jeu et réponse d’enquête. Après la clôture par le Data steward, toutes les données personnelles associées sont supprimées. L’alerte et les consentements sont conservés sans lien vers l’utilisatrice.
+
 La table `access_log` accepte les insertions. La migration 003 ajoute un trigger PostgreSQL qui rejette réellement toute modification et toute suppression avec le code SQLSTATE `55000`.
 
-## Tests Python conservés
-
-Les tests de compatibilité restent disponibles :
-
-```bash
-python3 -m unittest discover -s tests -v
-```
-
-Ils vérifient la structure déclarée et les comportements de base. La validation de référence pour cette livraison est désormais le script PostgreSQL réel `tests/postgres_integration.sql`.
+Le `ROLLBACK` final laisse la base de test propre après les scénarios d’intégration.

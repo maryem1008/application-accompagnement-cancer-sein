@@ -118,4 +118,65 @@ BEGIN
     RAISE NOTICE 'PASS access_log_delete_rejected';
 END $$;
 
+INSERT INTO users (user_pid, age_band, governorate, preferred_language, age_confirmed_18plus)
+VALUES ('00000000-0000-0000-0000-000000000003', '40–49', 'TN-11', 'Darija', TRUE);
+INSERT INTO identities (user_pid, phone_number_encrypted, phone_hash)
+VALUES ('00000000-0000-0000-0000-000000000003', decode('00','hex'), repeat('b',64));
+INSERT INTO consents (consent_id,user_pid,consent_purpose,consent_version,consent_status,given_at,capture_method)
+VALUES ('CS-99998','00000000-0000-0000-0000-000000000003','Service use','v1.0','Given',now(),'In-app'),
+       ('CS-99997','00000000-0000-0000-0000-000000000003','Health data','v1.0','Given',now(),'In-app'),
+       ('CS-99996','00000000-0000-0000-0000-000000000003','Survey','v1.0','Given',now(),'In-app');
+INSERT INTO health_profiles (user_pid,cancer_type,care_phase,diagnosis_period_band,facility_type,health_consent_version)
+VALUES ('00000000-0000-0000-0000-000000000003','Breast','PROVISOIRE','1–2 yrs','Public hospital','v1.0');
+INSERT INTO health_profile_treatments (user_pid,treatment_type)
+VALUES ('00000000-0000-0000-0000-000000000003','Surgery');
+INSERT INTO health_checkins (checkin_id,user_pid,checkin_date)
+VALUES ('00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000003',CURRENT_DATE);
+INSERT INTO checkin_side_effects (checkin_id,side_effect)
+VALUES ('00000000-0000-0000-0000-000000000013','PROVISOIRE');
+INSERT INTO chat_sessions (session_id,user_pid,channel)
+VALUES ('00000000-0000-0000-0000-000000000023','00000000-0000-0000-0000-000000000003','App');
+INSERT INTO messages (message_id,session_id,sender_role,message_text,detected_language)
+VALUES ('00000000-0000-0000-0000-000000000033','00000000-0000-0000-0000-000000000023','User','Message fictif de test','Darija');
+INSERT INTO safety_events (event_id,user_pid,session_id,reviewer_id,trigger_type,severity,action_taken)
+VALUES ('00000000-0000-0000-0000-000000000043','00000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000023','SR-01','PROVISOIRE','High','Resource shared');
+INSERT INTO game_attempts (attempt_id,user_pid,module_id,attempt_number,pre_score,quiz_score,completion_status,completed_at)
+VALUES ('00000000-0000-0000-0000-000000000053','00000000-0000-0000-0000-000000000003','GM-01',1,20,80,'Completed',now());
+INSERT INTO survey_responses (response_id,user_pid,consent_id,survey_wave,survey_date,chifaa_satisfaction)
+VALUES ('00000000-0000-0000-0000-000000000063','00000000-0000-0000-0000-000000000003','CS-99996','W1',CURRENT_DATE,4);
+INSERT INTO survey_unmet_needs (response_id,need)
+VALUES ('00000000-0000-0000-0000-000000000063','Information');
+INSERT INTO survey_support_sources (response_id,source)
+VALUES ('00000000-0000-0000-0000-000000000063','Family');
+INSERT INTO data_requests (request_id,user_pid,handled_by,record_type,received_at)
+VALUES ('REQ-998','00000000-0000-0000-0000-000000000003','DS-01','Deletion request',CURRENT_DATE);
+
+SELECT execute_deletion_request('REQ-998','DS-01');
+
+DO $$
+DECLARE
+    remaining INTEGER;
+    preserved INTEGER;
+BEGIN
+    SELECT count(*) INTO remaining FROM users WHERE user_pid = '00000000-0000-0000-0000-000000000003';
+    IF remaining <> 0 THEN RAISE EXCEPTION 'complete user was not deleted'; END IF;
+    SELECT count(*) INTO remaining FROM identities WHERE user_pid = '00000000-0000-0000-0000-000000000003';
+    IF remaining <> 0 THEN RAISE EXCEPTION 'identity was not cascaded'; END IF;
+    SELECT count(*) INTO remaining FROM health_profiles WHERE user_pid = '00000000-0000-0000-0000-000000000003';
+    IF remaining <> 0 THEN RAISE EXCEPTION 'health profile was not cascaded'; END IF;
+    SELECT count(*) INTO remaining FROM health_checkins WHERE user_pid = '00000000-0000-0000-0000-000000000003';
+    IF remaining <> 0 THEN RAISE EXCEPTION 'health checkin was not cascaded'; END IF;
+    SELECT count(*) INTO remaining FROM chat_sessions WHERE user_pid = '00000000-0000-0000-0000-000000000003';
+    IF remaining <> 0 THEN RAISE EXCEPTION 'chat session was not cascaded'; END IF;
+    SELECT count(*) INTO remaining FROM game_attempts WHERE user_pid = '00000000-0000-0000-0000-000000000003';
+    IF remaining <> 0 THEN RAISE EXCEPTION 'game attempt was not cascaded'; END IF;
+    SELECT count(*) INTO remaining FROM survey_responses WHERE user_pid = '00000000-0000-0000-0000-000000000003';
+    IF remaining <> 0 THEN RAISE EXCEPTION 'survey response was not cascaded'; END IF;
+    SELECT count(*) INTO preserved FROM safety_events WHERE event_id = '00000000-0000-0000-0000-000000000043' AND user_pid IS NULL AND session_id IS NULL;
+    IF preserved <> 1 THEN RAISE EXCEPTION 'safety event proof was not preserved'; END IF;
+    SELECT count(*) INTO preserved FROM consents WHERE consent_id IN ('CS-99998','CS-99997','CS-99996') AND user_pid IS NULL;
+    IF preserved <> 3 THEN RAISE EXCEPTION 'consent proofs were not preserved'; END IF;
+    RAISE NOTICE 'PASS complete_user_deletion_health_checkin_chat_safety_game_survey';
+END $$;
+
 ROLLBACK;

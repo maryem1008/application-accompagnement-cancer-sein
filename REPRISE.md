@@ -2,9 +2,9 @@
 
 ## État actuel
 
-La phase autorisée est la base de données uniquement. Aucun écran mobile, backend FastAPI ou bonus quiz n’est commencé.
+La phase base de données est validée sous réserve du test complet ajouté dans cette livraison. Aucun écran mobile, backend FastAPI ou bonus quiz n’est commencé.
 
-La structure du dépôt, les deux cahiers des charges, le plan validé et ses amendements sont présents dans `docs/`. Les migrations PostgreSQL sont dans `database/migrations/` : `001_initial_schema.sql` crée les 21 tables métier et les tables techniques, `002_execute_deletion_request.sql` ajoute la clôture effective d’une demande par un Data steward actif, et `003_access_log_append_only.sql` protège `access_log` contre UPDATE et DELETE.
+Les migrations PostgreSQL sont dans `database/migrations/`. La migration 001 crée les 21 tables métier et les tables techniques. La migration 002 ajoute la clôture effective d’une demande par un Data steward actif. La migration 003 protège `access_log` contre UPDATE et DELETE.
 
 Le MCD Mermaid et son rendu PNG sont dans `database/diagrams/`. Les tables techniques sont documentées séparément dans `docs/tables-techniques.md`. Elles couvrent les défis SMS, les mots-clés, les ressources d’aide et la file de synchronisation hors ligne. Le secret TOTP est stocké chiffré dans `staff.totp_secret_encrypted`; sa clé externe n’est jamais écrite dans Git.
 
@@ -12,13 +12,7 @@ Le générateur déterministe produit 200 utilisatrices, 50 fiches, 30 organisat
 
 ## Tests PostgreSQL réels
 
-PostgreSQL 16.16 a été installé dans la sandbox. Une base propre `cancer_sein_test` a été créée. Les trois migrations et `database/seeds/fixtures.sql` ont été exécutés avec `ON_ERROR_STOP=1`.
-
-La commande d’intégration est :
-
-```bash
-sudo -u postgres psql -v ON_ERROR_STOP=1 -d cancer_sein_test -f tests/postgres_integration.sql
-```
+PostgreSQL 16.16 a été installé dans la sandbox. La base `cancer_sein_test` a reçu les trois migrations et les fixtures. Le script `tests/postgres_integration.sql` teste maintenant une suppression complète avec santé, traitement, bilan, effet secondaire, conversation, message, alerte, jeu et enquête.
 
 Résultats réels :
 
@@ -31,22 +25,21 @@ PASS data_steward_deletion_cascade_and_proofs
 PASS non_data_steward_rejected
 PASS access_log_update_rejected
 PASS access_log_delete_rejected
+PASS complete_user_deletion_health_checkin_chat_safety_game_survey
 ROLLBACK
 ```
 
-Compteurs après chargement : `users=200`, `kb_items=50`, `organisations=30`, `messages=500`.
+Le rapport détaillé est `docs/resultats-tests-base-de-donnees.md`.
 
-Le rapport détaillé est `docs/resultats-tests-base-de-donnees.md`. Les tests Python précédents restent disponibles, mais la validation de référence de cette livraison est désormais le test PostgreSQL réel.
+## Phase suivante autorisée
 
-## Ce qui ne marche pas encore
+La phase API est autorisée après ce test, mais elle doit rester séparée de la phase base de données. Elle couvrira l’authentification, les consentements, les droits et les tests PostgreSQL.
 
-Aucun hébergement PostgreSQL en ligne n’est configuré. Le catalogue v0.5 et les ressources CHIFAA officielles ne sont pas fournis; les valeurs manquantes restent `PROVISOIRE` et les ressources d’aide restent fictives.
+Règle obligatoire : l’identité du personnel est extraite du jeton côté serveur. Elle ne doit jamais être fournie dans le corps d’une requête, en particulier pour la clôture ou l’exécution d’une suppression de compte. Les routes de suppression utiliseront donc le `staff_id` authentifié issu du JWT et le corps ne contiendra aucun champ d’identité du personnel.
 
-## Prochaine tâche
+Après chaque petite tâche de la phase API, pousser un commit GitHub, mettre à jour ce fichier et attendre la validation finale de la phase API avant de continuer.
 
-Attendre la validation explicite de la phase base de données. Ne commencer ni l’API, ni l’application Android, ni le quiz avant cette validation.
-
-## Commandes de reprise
+## Commandes de reprise base de données
 
 ```bash
 cd /home/ubuntu/projet-cancer-sein
