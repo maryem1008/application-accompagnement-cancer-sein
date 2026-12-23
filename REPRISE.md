@@ -2,9 +2,9 @@
 
 ## Phase API — tâche 8 : bibliothèque médicale
 
-`GET /api/v1/library` fournit une liste filtrable par langue, sujet et mot-clé; `GET /api/v1/library/{content_id}` fournit le détail. Seules les fiches approuvées cliniquement, non expirées et non fictives sont visibles. L’accès hors ligne n’est pas implémenté dans cette API.
+`GET /api/v1/library` fournit une liste filtrable par langue, sujet et mot-clé; `GET /api/v1/library/{content_id}` fournit le détail. Les fiches fictives sont masquées hors démo; avec `DEMO_MODE=true`, elles sont incluses avec `is_fictional`, `demo_only` et un avertissement visible. Les tests PostgreSQL confirment l’exclusion des fiches expirées/brouillons et l’étiquette démo. L’accès hors ligne n’est pas implémenté dans cette API.
 
-Tests PostgreSQL/API réels : 14 tests API et 7 tests de base, tous réussis.
+Test ciblé PostgreSQL/API : 1 test réussi.
 
 ## Phase API — tâche 7 : espace santé protégé par consentement
 

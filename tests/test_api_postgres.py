@@ -142,6 +142,16 @@ class ApiPostgresTests(unittest.TestCase):
             hidden = self.client.get(f'/api/v1/library/{hidden_id}', headers=headers)
             self.assertEqual(hidden.status_code, 404, hidden_id)
         self.assertEqual(self.client.get('/api/v1/library', headers=headers, params={'language': 'MSA'}).json(), [])
+        with patch('backend.app.DEMO_MODE', True):
+            demo_list = self.client.get('/api/v1/library', headers=headers, params={'topic': 'test-topic'})
+            self.assertEqual([item['content_id'] for item in demo_list.json()], ['KB-9987', 'KB-9990'])
+            fictional = next(item for item in demo_list.json() if item['content_id'] == 'KB-9990')
+            self.assertTrue(fictional['is_fictional'])
+            self.assertTrue(fictional['demo_only'])
+            self.assertIn('CONTENU FICTIF', fictional['display_notice'])
+            fictional_detail = self.client.get('/api/v1/library/KB-9990', headers=headers)
+            self.assertEqual(fictional_detail.status_code, 200)
+            self.assertTrue(fictional_detail.json()['demo_only'])
 
     def test_deletion_uses_staff_identity_from_jwt_not_body(self):
         token = make_token(self.staff, 'staff', 'Data steward')

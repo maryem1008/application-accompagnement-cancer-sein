@@ -14,7 +14,7 @@ Les routes de parcours et de bilans vérifient que le consentement `Health data`
 
 ## Bibliothèque médicale
 
-Les routes de bibliothèque ne publient que les fiches `Clinically approved`, non expirées et `is_fictional = FALSE`. La liste se filtre par langue, sujet et mot-clé; le détail expose la source, la date de revue et le niveau de preuve. La mise en cache hors ligne relève du client mobile, pas de cette API.
+Les routes de bibliothèque ne publient que les fiches `Clinically approved` et non expirées. Les fiches fictives restent masquées, sauf si `DEMO_MODE=true`; dans ce cas, chaque fiche et son détail portent `is_fictional`, `demo_only` et l’avertissement « CONTENU FICTIF — DÉMONSTRATION UNIQUEMENT ». La liste se filtre par langue, sujet et mot-clé; le détail expose la source, la date de revue et le niveau de preuve. La mise en cache hors ligne relève du client mobile, pas de cette API.
 
 ## `safety_keywords`
 

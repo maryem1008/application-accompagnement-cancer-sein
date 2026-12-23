@@ -30,6 +30,7 @@ TOTP_MAX_ATTEMPTS = 5
 SMS_CHALLENGE_MINUTES = 5
 SMS_MAX_ATTEMPTS = 5
 SMS_MODE = os.getenv("SMS_MODE", "simulated")
+DEMO_MODE = os.getenv("DEMO_MODE", "false").strip().lower() == "true"
 
 app = FastAPI(title="Application cancer du sein API", version="0.1.0")
 security = HTTPBearer(auto_error=False)
@@ -511,10 +512,10 @@ def list_library(
 ) -> list[dict]:
     filters = [
         "approval_status='Clinically approved'",
-        "is_fictional=FALSE",
+        "(is_fictional=FALSE OR %s=TRUE)",
         "(expiry_date IS NULL OR expiry_date >= CURRENT_DATE)",
     ]
-    params: list[object] = []
+    params: list[object] = [DEMO_MODE]
     if language:
         filters.append("language=%s")
         params.append(language)
@@ -528,12 +529,18 @@ def list_library(
     params.extend((limit, offset))
     with db() as conn:
         rows = conn.execute(
-            "SELECT content_id,title,topic,language,content_version FROM kb_items WHERE "
+            "SELECT content_id,title,topic,language,content_version,is_fictional FROM kb_items WHERE "
             + " AND ".join(filters)
             + " ORDER BY language,title,content_id LIMIT %s OFFSET %s",
             params,
         ).fetchall()
-    return [dict(zip(("content_id", "title", "topic", "language", "content_version"), row)) for row in rows]
+    items = []
+    for row in rows:
+        item = dict(zip(("content_id", "title", "topic", "language", "content_version", "is_fictional"), row))
+        item["demo_only"] = bool(item["is_fictional"] and DEMO_MODE)
+        item["display_notice"] = "CONTENU FICTIF — DÉMONSTRATION UNIQUEMENT; ne pas utiliser comme conseil médical." if item["demo_only"] else None
+        items.append(item)
+    return items
 
 
 @app.get("/api/v1/library/{content_id}")
@@ -541,14 +548,17 @@ def get_library_item(content_id: str, user: dict = Depends(current_user)) -> dic
     with db() as conn:
         row = conn.execute(
             "SELECT content_id,title,topic,content_text,language,source_type,source_reference,evidence_level,"
-            "local_applicability,review_date,expiry_date,content_version FROM kb_items "
-            "WHERE content_id=%s AND approval_status='Clinically approved' AND is_fictional=FALSE "
+            "local_applicability,review_date,expiry_date,content_version,is_fictional FROM kb_items "
+            "WHERE content_id=%s AND approval_status='Clinically approved' AND (is_fictional=FALSE OR %s=TRUE) "
             "AND (expiry_date IS NULL OR expiry_date >= CURRENT_DATE)",
-            (content_id,),
+            (content_id, DEMO_MODE),
         ).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Published library item not found")
-    return dict(zip(("content_id", "title", "topic", "content_text", "language", "source_type", "source_reference", "evidence_level", "local_applicability", "review_date", "expiry_date", "content_version"), row))
+    item = dict(zip(("content_id", "title", "topic", "content_text", "language", "source_type", "source_reference", "evidence_level", "local_applicability", "review_date", "expiry_date", "content_version", "is_fictional"), row))
+    item["demo_only"] = bool(item["is_fictional"] and DEMO_MODE)
+    item["display_notice"] = "CONTENU FICTIF — DÉMONSTRATION UNIQUEMENT; ne pas utiliser comme conseil médical." if item["demo_only"] else None
+    return item
 
 
 @app.post("/api/v1/data-requests/{request_id}/close")
