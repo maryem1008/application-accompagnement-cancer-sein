@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">مرافقة</string>
+    <string name="welcome">مرحبا بك</string>
+    <string name="limits">هذا التطبيق لا يقدّم أي تشخيص ولا أي جرعات دواء. وهو لا يعوّض الطبيب ولا خدمات الطوارئ.</string>
+    <string name="start">ابدئي</string>
+    <string name="age_question">هل عمرك 18 سنة أو أكثر؟</string>
+    <string name="yes">نعم</string>
+    <string name="no">لا</string>
+    <string name="blocked">هذا التطبيق مخصّص لمن بلغن 18 سنة أو أكثر. تحدّثي مع شخص راشد تثقين به أو مع مختص في الصحة.</string>
+    <string name="next_step">شكرا. ستُضاف بقية خطوات التسجيل في المرحلة القادمة.</string>
+    <string name="back">العودة إلى البداية</string>
+</resources>

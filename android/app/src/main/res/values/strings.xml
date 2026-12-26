@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Accompagnement</string>
+    <string name="welcome">Bienvenue</string>
+    <string name="limits">Cette application ne pose aucun diagnostic et ne donne aucune posologie. Elle ne remplace ni un médecin ni un service d’urgence.</string>
+    <string name="start">Commencer</string>
+    <string name="age_question">Avez-vous 18 ans ou plus ?</string>
+    <string name="yes">Oui</string>
+    <string name="no">Non</string>
+    <string name="blocked">Cette application est réservée aux personnes de 18 ans et plus. Parlez-en à un adulte de confiance ou à un professionnel de santé.</string>
+    <string name="next_step">Merci. La suite de l’inscription sera ajoutée à la prochaine étape.</string>
+    <string name="back">Retour au début</string>
+</resources>

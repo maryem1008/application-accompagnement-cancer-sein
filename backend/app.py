@@ -529,6 +529,13 @@ def list_consents(user: dict = Depends(current_user)) -> list[dict]:
 @app.post("/api/v1/consents", status_code=201)
 def create_consent(body: ConsentCreate, user: dict = Depends(current_user)) -> dict:
     if body.status == "Refused":
+        # A refusal ends any earlier agreement for the same purpose.
+        with db() as conn:
+            conn.execute(
+                "UPDATE consents SET consent_status='Withdrawn', withdrawn_at=now() "
+                "WHERE user_pid=%s AND consent_purpose=%s AND consent_status='Given'",
+                (user["user_pid"], body.consent_purpose),
+            )
         return {"consent_id": None, "consent_status": "Refused"}
     with db() as conn:
         next_id = conn.execute("SELECT 'CS-' || lpad((coalesce(max(substring(consent_id from 4)::int),0)+1)::text,5,'0') FROM consents").fetchone()[0]

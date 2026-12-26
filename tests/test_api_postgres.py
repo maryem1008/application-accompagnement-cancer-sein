@@ -92,6 +92,16 @@ class ApiPostgresTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual([row['consent_id'] for row in response.json()], ['CS-99801'])
 
+    def test_refusal_after_agreement_blocks_health_access(self):
+        headers = {'Authorization': f"Bearer {make_token(self.profile_user, 'user')}"}
+        body = {'consent_purpose': 'Health data', 'consent_version': 'v1.0', 'capture_method': 'In-app'}
+        self.client.post('/api/v1/consents', headers=headers, json={**body, 'status': 'Given'})
+        self.assertEqual(self.client.get('/api/v1/health/checkins', headers=headers).status_code, 200)
+        self.client.post('/api/v1/consents', headers=headers, json={**body, 'status': 'Refused'})
+        self.assertEqual(self.client.get('/api/v1/health/checkins', headers=headers).status_code, 403)
+        with db() as conn:
+            conn.execute("DELETE FROM consents WHERE user_pid=%s AND consent_purpose='Health data'", (self.profile_user,))
+
     def test_consent_refusal_is_not_recorded(self):
         refusing_user = str(uuid.uuid4())
         token = make_token(refusing_user, 'user')
