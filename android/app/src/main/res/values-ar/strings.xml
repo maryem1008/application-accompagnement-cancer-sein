@@ -9,4 +9,17 @@
     <string name="blocked">هذا التطبيق مخصّص لمن بلغن 18 سنة أو أكثر. تحدّثي مع شخص راشد تثقين به أو مع مختص في الصحة.</string>
     <string name="next_step">شكرا. ستُضاف بقية خطوات التسجيل في المرحلة القادمة.</string>
     <string name="back">العودة إلى البداية</string>
+    <string name="service_title">استعمال الخدمة</string>
+    <string name="service_text">يُستعمل رقم هاتفك وملفك الشخصي لإنشاء حسابك وتشغيله. هذه الموافقة ضرورية للمتابعة. (نص تجريبي)</string>
+    <string name="service_refused">بدون هذه الموافقة لا يمكن إنشاء الحساب.</string>
+    <string name="health_title">المعطيات الصحية</string>
+    <string name="health_text">اختياري. تُستعمل معلوماتك الصحية في فضاء الصحة الخاص بك. إذا رفضتِ يبقى هذا الفضاء مخفيا. (نص تجريبي)</string>
+    <string name="survey_title">الاستبيان</string>
+    <string name="survey_text">اختياري. تساعد إجاباتك على معرفة احتياجاتك. إذا رفضتِ لن يظهر الاستبيان. (نص تجريبي)</string>
+    <string name="consent_version">نسخة النص: v1.0</string>
+    <string name="accept">أوافق</string>
+    <string name="refuse">أرفض</string>
+    <string name="accepted">تمت الموافقة</string>
+    <string name="refused">مرفوض</string>
+    <string name="summary_title">اختياراتك</string>
 </resources>

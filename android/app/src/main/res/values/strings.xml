@@ -9,4 +9,17 @@
     <string name="blocked">Cette application est réservée aux personnes de 18 ans et plus. Parlez-en à un adulte de confiance ou à un professionnel de santé.</string>
     <string name="next_step">Merci. La suite de l’inscription sera ajoutée à la prochaine étape.</string>
     <string name="back">Retour au début</string>
+    <string name="service_title">Utilisation du service</string>
+    <string name="service_text">Votre numéro et votre profil servent à créer et faire fonctionner votre compte. Cet accord est nécessaire pour continuer. (Texte de démonstration)</string>
+    <string name="service_refused">Sans cet accord, le compte ne peut pas être créé.</string>
+    <string name="health_title">Données de santé</string>
+    <string name="health_text">Facultatif. Vos informations de santé servent à votre espace santé. Si vous refusez, cet espace reste masqué. (Texte de démonstration)</string>
+    <string name="survey_title">Enquête</string>
+    <string name="survey_text">Facultatif. Vos réponses aident à connaître vos besoins. Si vous refusez, l’enquête ne sera pas affichée. (Texte de démonstration)</string>
+    <string name="consent_version">Version du texte : v1.0</string>
+    <string name="accept">J’accepte</string>
+    <string name="refuse">Je refuse</string>
+    <string name="accepted">accepté</string>
+    <string name="refused">refusé</string>
+    <string name="summary_title">Vos choix</string>
 </resources>
