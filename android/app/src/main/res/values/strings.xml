@@ -22,4 +22,20 @@
     <string name="accepted">accepté</string>
     <string name="refused">refusé</string>
     <string name="summary_title">Vos choix</string>
+    <string name="create_account">Créer mon compte</string>
+    <string name="age_band">Tranche d’âge</string>
+    <string name="governorate">Gouvernorat</string>
+    <string name="language">Langue</string>
+    <string name="phone">Numéro de téléphone</string>
+    <string name="send_code">Recevoir le code</string>
+    <string name="demo_code">Mode démonstration, code : %1$s</string>
+    <string name="sms_code">Code à 6 chiffres</string>
+    <string name="verify">Vérifier</string>
+    <string name="change_number">Modifier mon numéro</string>
+    <string name="account_created">Votre compte est créé.</string>
+    <string name="error_exists">Ce numéro est déjà inscrit.</string>
+    <string name="error_code">Code incorrect ou expiré.</string>
+    <string name="error_input">Vérifiez les informations saisies.</string>
+    <string name="error_server">Erreur du serveur.</string>
+    <string name="error_network">Connexion au serveur impossible.</string>
 </resources>

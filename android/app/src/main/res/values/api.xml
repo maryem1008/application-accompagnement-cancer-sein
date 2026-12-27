@@ -1,0 +1,4 @@
+<resources>
+    <!-- Replace with the hosted HTTPS address before the release APK -->
+    <string name="api_url" translatable="false">https://example.invalid</string>
+</resources>

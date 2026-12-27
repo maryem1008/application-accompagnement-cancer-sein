@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: cancer_sein
+    volumes:
+      - ./database/migrations:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d cancer_sein"]
+      interval: 3s
+      retries: 30
+  api:
+    image: python:3.12-slim
+    working_dir: /app
+    command: sh -c "pip install -r backend/requirements.txt && uvicorn backend.app:app --host 0.0.0.0 --port 8000"
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/cancer_sein
+      JWT_SECRET: ${JWT_SECRET}
+      PHONE_HASH_HMAC_KEY: ${PHONE_HASH_HMAC_KEY}
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY}
+      PII_ENCRYPTION_KEY: ${PII_ENCRYPTION_KEY}
+      SMS_MODE: simulated
+      DEMO_MODE: "true"
+    volumes:
+      - ./backend:/app/backend:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  pgdata:

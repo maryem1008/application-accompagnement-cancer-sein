@@ -22,4 +22,20 @@
     <string name="accepted">تمت الموافقة</string>
     <string name="refused">مرفوض</string>
     <string name="summary_title">اختياراتك</string>
+    <string name="create_account">إنشاء حسابي</string>
+    <string name="age_band">الفئة العمرية</string>
+    <string name="governorate">الولاية</string>
+    <string name="language">اللغة</string>
+    <string name="phone">رقم الهاتف</string>
+    <string name="send_code">استلام الرمز</string>
+    <string name="demo_code">وضع تجريبي، الرمز: %1$s</string>
+    <string name="sms_code">رمز من 6 أرقام</string>
+    <string name="verify">تحقق</string>
+    <string name="change_number">تغيير الرقم</string>
+    <string name="account_created">تم إنشاء حسابك.</string>
+    <string name="error_exists">هذا الرقم مسجل من قبل.</string>
+    <string name="error_code">الرمز خاطئ أو انتهت صلاحيته.</string>
+    <string name="error_input">تحققي من المعلومات.</string>
+    <string name="error_server">خطأ في الخادم.</string>
+    <string name="error_network">تعذر الاتصال بالخادم.</string>
 </resources>

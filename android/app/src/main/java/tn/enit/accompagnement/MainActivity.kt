@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Step { WELCOME, AGE, BLOCKED, SERVICE, SERVICE_REFUSED, HEALTH, SURVEY, SUMMARY }
+private enum class Step { WELCOME, AGE, BLOCKED, SERVICE, SERVICE_REFUSED, HEALTH, SURVEY, SUMMARY, REGISTER }
 
 @Composable
 private fun App() {
@@ -47,6 +47,7 @@ private fun App() {
             Step.SERVICE_REFUSED, Step.HEALTH -> Step.SERVICE
             Step.SURVEY -> Step.HEALTH
             Step.SUMMARY -> Step.SURVEY
+            Step.REGISTER -> Step.SUMMARY
         }
     }
     val gradient = Brush.verticalGradient(listOf(Color(0xFFFFF1F7), Color(0xFFE9E0FF)))
@@ -89,9 +90,10 @@ private fun App() {
                     Message(R.string.summary_title)
                     Body(stringResource(R.string.health_title) + " : " + stringResource(if (healthAccepted) R.string.accepted else R.string.refused))
                     Body(stringResource(R.string.survey_title) + " : " + stringResource(if (surveyAccepted) R.string.accepted else R.string.refused))
-                    Body(stringResource(R.string.next_step))
+                    Action(R.string.create_account) { step = Step.REGISTER }
                     Action(R.string.back) { step = Step.WELCOME }
                 }
+                Step.REGISTER -> Registration(healthAccepted, surveyAccepted)
             }
         }
     }
