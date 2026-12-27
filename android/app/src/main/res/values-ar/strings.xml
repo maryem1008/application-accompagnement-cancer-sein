@@ -38,4 +38,16 @@
     <string name="error_input">تحققي من المعلومات.</string>
     <string name="error_server">خطأ في الخادم.</string>
     <string name="error_network">تعذر الاتصال بالخادم.</string>
+    <string name="have_account">لدي حساب</string>
+    <string name="home_title">الرئيسية</string>
+    <string name="my_data">معطياتي</string>
+    <string name="logout">تسجيل الخروج</string>
+    <string name="home_back">العودة إلى الرئيسية</string>
+    <string name="withdraw">سحب موافقتي</string>
+    <string name="withdrawn">تم السحب</string>
+    <string name="withdraw_confirm">هل تريدين سحب هذه الموافقة؟ سيتم إيقاف الخاصية المرتبطة بها.</string>
+    <string name="cancel">إلغاء</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="error_login">رقم غير معروف أو رمز خاطئ.</string>
+    <string name="error_session">انتهت الجلسة. سجلي الخروج ثم ادخلي من جديد.</string>
 </resources>

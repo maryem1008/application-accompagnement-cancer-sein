@@ -16,25 +16,30 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-private class ApiError(val status: Int) : Exception()
+class ApiError(val status: Int) : Exception()
 
-private suspend fun post(base: String, path: String, body: JSONObject, token: String? = null): JSONObject =
+suspend fun send(method: String, base: String, path: String, body: JSONObject?, token: String?): String =
     withContext(Dispatchers.IO) {
         val c = URL(base + path).openConnection() as HttpURLConnection
         try {
-            c.requestMethod = "POST"
+            c.requestMethod = method
             c.connectTimeout = 10_000
             c.readTimeout = 10_000
-            c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
-            c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            if (body != null) {
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
             if (c.responseCode !in 200..299) throw ApiError(c.responseCode)
-            JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            c.inputStream.bufferedReader().use { it.readText() }
         } finally {
             c.disconnect()
         }
     }
+
+suspend fun post(base: String, path: String, body: JSONObject, token: String? = null): JSONObject =
+    JSONObject(send("POST", base, path, body, token))
 
 private val ageBands = listOf("18–29", "30–39", "40–49", "50–59", "60+")
 private val languages = listOf("French", "MSA", "Darija", "Mixed")
@@ -124,6 +129,7 @@ fun Registration(healthAccepted: Boolean, surveyAccepted: Boolean) {
                             .put("status", if (accepted) "Given" else "Refused"), token)
                     }
                     done = true
+                    Session.token = token
                 }
             }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy && code.length == 6) {
                 Text(stringResource(R.string.verify))

@@ -38,4 +38,16 @@
     <string name="error_input">Vérifiez les informations saisies.</string>
     <string name="error_server">Erreur du serveur.</string>
     <string name="error_network">Connexion au serveur impossible.</string>
+    <string name="have_account">J’ai déjà un compte</string>
+    <string name="home_title">Accueil</string>
+    <string name="my_data">Mes données</string>
+    <string name="logout">Se déconnecter</string>
+    <string name="home_back">Retour à l’accueil</string>
+    <string name="withdraw">Retirer mon accord</string>
+    <string name="withdrawn">retiré</string>
+    <string name="withdraw_confirm">Voulez-vous retirer cet accord ? La fonction liée sera désactivée.</string>
+    <string name="cancel">Annuler</string>
+    <string name="retry">Réessayer</string>
+    <string name="error_login">Numéro inconnu ou code incorrect.</string>
+    <string name="error_session">Votre session a expiré. Déconnectez-vous puis reconnectez-vous.</string>
 </resources>

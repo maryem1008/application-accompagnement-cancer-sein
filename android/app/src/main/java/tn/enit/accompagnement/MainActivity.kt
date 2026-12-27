@@ -33,14 +33,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Step { WELCOME, AGE, BLOCKED, SERVICE, SERVICE_REFUSED, HEALTH, SURVEY, SUMMARY, REGISTER }
+private enum class Step { WELCOME, AGE, BLOCKED, SERVICE, SERVICE_REFUSED, HEALTH, SURVEY, SUMMARY, REGISTER, LOGIN, HOME, DATA }
 
 @Composable
 private fun App() {
     var step by rememberSaveable { mutableStateOf(Step.WELCOME) }
     var healthAccepted by rememberSaveable { mutableStateOf(false) }
     var surveyAccepted by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = step != Step.WELCOME) {
+    LaunchedEffect(Session.token, step) {
+        if (Session.token != null && (step == Step.REGISTER || step == Step.LOGIN)) step = Step.HOME
+        if (Session.token == null && (step == Step.HOME || step == Step.DATA)) step = Step.WELCOME
+    }
+    BackHandler(enabled = step != Step.WELCOME && step != Step.HOME) {
         step = when (step) {
             Step.WELCOME, Step.AGE -> Step.WELCOME
             Step.BLOCKED, Step.SERVICE -> Step.AGE
@@ -48,6 +52,8 @@ private fun App() {
             Step.SURVEY -> Step.HEALTH
             Step.SUMMARY -> Step.SURVEY
             Step.REGISTER -> Step.SUMMARY
+            Step.LOGIN, Step.HOME -> Step.WELCOME
+            Step.DATA -> Step.HOME
         }
     }
     val gradient = Brush.verticalGradient(listOf(Color(0xFFFFF1F7), Color(0xFFE9E0FF)))
@@ -63,6 +69,7 @@ private fun App() {
                     Message(R.string.welcome)
                     Message(R.string.limits)
                     Action(R.string.start) { step = Step.AGE }
+                    TextButton({ step = Step.LOGIN }) { Text(stringResource(R.string.have_account)) }
                 }
                 Step.AGE -> {
                     Message(R.string.age_question)
@@ -94,6 +101,16 @@ private fun App() {
                     Action(R.string.back) { step = Step.WELCOME }
                 }
                 Step.REGISTER -> Registration(healthAccepted, surveyAccepted)
+                Step.LOGIN -> Login()
+                Step.HOME -> {
+                    Message(R.string.home_title)
+                    Action(R.string.my_data) { step = Step.DATA }
+                    Action(R.string.logout) { Session.token = null }
+                }
+                Step.DATA -> {
+                    MyData()
+                    Action(R.string.home_back) { step = Step.HOME }
+                }
             }
         }
     }
