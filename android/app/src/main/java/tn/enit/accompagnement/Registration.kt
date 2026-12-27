@@ -43,7 +43,7 @@ suspend fun post(base: String, path: String, body: JSONObject, token: String? = 
 
 private val ageBands = listOf("18–29", "30–39", "40–49", "50–59", "60+")
 private val languages = listOf("French", "MSA", "Darija", "Mixed")
-private val governorates = listOf(
+val governorates = listOf(
     "11" to "Tunis", "12" to "Ariana", "13" to "Ben Arous", "14" to "Manouba", "21" to "Nabeul",
     "22" to "Zaghouan", "23" to "Bizerte", "31" to "Béja", "32" to "Jendouba", "33" to "Le Kef",
     "34" to "Siliana", "41" to "Kairouan", "42" to "Kasserine", "43" to "Sidi Bouzid",
@@ -142,7 +142,7 @@ fun Registration(healthAccepted: Boolean, surveyAccepted: Boolean) {
 }
 
 @Composable
-private fun Choice(label: Int, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+fun Choice(label: Int, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton({ open = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {

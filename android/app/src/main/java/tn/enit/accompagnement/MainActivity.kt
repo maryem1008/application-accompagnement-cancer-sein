@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Step { WELCOME, AGE, BLOCKED, SERVICE, SERVICE_REFUSED, HEALTH, SURVEY, SUMMARY, REGISTER, LOGIN, HOME, DATA }
+private enum class Step { WELCOME, AGE, BLOCKED, SERVICE, SERVICE_REFUSED, HEALTH, SURVEY, SUMMARY, REGISTER, LOGIN, HOME, DATA, LIBRARY, DIRECTORY }
 
 @Composable
 private fun App() {
@@ -42,7 +42,7 @@ private fun App() {
     var surveyAccepted by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Session.token, step) {
         if (Session.token != null && (step == Step.REGISTER || step == Step.LOGIN)) step = Step.HOME
-        if (Session.token == null && (step == Step.HOME || step == Step.DATA)) step = Step.WELCOME
+        if (Session.token == null && (step == Step.HOME || step == Step.DATA || step == Step.LIBRARY || step == Step.DIRECTORY)) step = Step.WELCOME
     }
     BackHandler(enabled = step != Step.WELCOME && step != Step.HOME) {
         step = when (step) {
@@ -53,7 +53,7 @@ private fun App() {
             Step.SUMMARY -> Step.SURVEY
             Step.REGISTER -> Step.SUMMARY
             Step.LOGIN, Step.HOME -> Step.WELCOME
-            Step.DATA -> Step.HOME
+            Step.DATA, Step.LIBRARY, Step.DIRECTORY -> Step.HOME
         }
     }
     val gradient = Brush.verticalGradient(listOf(Color(0xFFFFF1F7), Color(0xFFE9E0FF)))
@@ -104,8 +104,18 @@ private fun App() {
                 Step.LOGIN -> Login()
                 Step.HOME -> {
                     Message(R.string.home_title)
+                    Action(R.string.library) { step = Step.LIBRARY }
+                    Action(R.string.directory) { step = Step.DIRECTORY }
                     Action(R.string.my_data) { step = Step.DATA }
                     Action(R.string.logout) { Session.token = null }
+                }
+                Step.LIBRARY -> {
+                    Library()
+                    Action(R.string.home_back) { step = Step.HOME }
+                }
+                Step.DIRECTORY -> {
+                    Directory()
+                    Action(R.string.home_back) { step = Step.HOME }
                 }
                 Step.DATA -> {
                     MyData()

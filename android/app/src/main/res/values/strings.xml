@@ -50,4 +50,30 @@
     <string name="retry">Réessayer</string>
     <string name="error_login">Numéro inconnu ou code incorrect.</string>
     <string name="error_session">Votre session a expiré. Déconnectez-vous puis reconnectez-vous.</string>
+    <string name="library">Bibliothèque</string>
+    <string name="directory">Annuaire</string>
+    <string name="search">Rechercher une fiche</string>
+    <string name="no_result">Aucun résultat.</string>
+    <string name="fictional">Contenu fictif – non validé</string>
+    <string name="source">Source : %1$s</string>
+    <string name="reviewed">Date de revue : %1$s</string>
+    <string name="evidence">Niveau de preuve : %1$s</string>
+    <string name="back_to_list">Retour à la liste</string>
+    <string name="offline_copy">Hors ligne : dernière copie enregistrée.</string>
+    <string name="all">Tous</string>
+    <string name="service_type">Type de service</string>
+    <string name="cost">Coût : %1$s</string>
+    <string name="verified">Vérifié le %1$s</string>
+    <string name="call">Appeler</string>
+    <string-array name="service_types">
+        <item>Oncologie</item>
+        <item>Psychologique</item>
+        <item>Juridique</item>
+        <item>Fertilité</item>
+        <item>Financier</item>
+        <item>Pairs</item>
+        <item>Prothèses et perruques</item>
+        <item>Transport</item>
+        <item>Aide CNAM</item>
+    </string-array>
 </resources>

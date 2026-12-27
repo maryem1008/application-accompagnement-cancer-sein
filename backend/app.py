@@ -650,6 +650,31 @@ def create_health_checkin(body: HealthCheckinCreate, user: dict = Depends(curren
     return {"checkin_id": str(checkin[0]), "checkin_date": checkin[1], "side_effects": side_effects}
 
 
+@app.get("/api/v1/organisations")
+def list_organisations(
+    governorate: str | None = Query(default=None, pattern=r"^TN-[0-9]{2}$"),
+    service_type: str | None = Query(default=None, max_length=30),
+    user: dict = Depends(current_user),
+) -> list[dict]:
+    filters, params = ["TRUE"], []
+    if governorate:
+        filters.append("o.governorate=%s")
+        params.append(governorate)
+    if service_type:
+        filters.append("o.service_type=%s")
+        params.append(service_type)
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT o.org_id,o.org_name,o.service_type,o.governorate,o.contact_phone,o.address,o.cost,o.verified_date,"
+            "coalesce(array_agg(l.language ORDER BY l.language) FILTER (WHERE l.language IS NOT NULL), '{}') "
+            "FROM organisations o LEFT JOIN organisation_languages l USING (org_id) WHERE "
+            + " AND ".join(filters) + " GROUP BY o.org_id ORDER BY o.org_name",
+            params,
+        ).fetchall()
+    keys = ("org_id", "org_name", "service_type", "governorate", "contact_phone", "address", "cost", "verified_date", "languages")
+    return [dict(zip(keys, row)) for row in rows]
+
+
 @app.get("/api/v1/library")
 def list_library(
     language: Literal["Darija", "French", "MSA"] | None = None,

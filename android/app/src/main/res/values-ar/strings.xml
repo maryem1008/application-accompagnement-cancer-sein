@@ -50,4 +50,30 @@
     <string name="retry">إعادة المحاولة</string>
     <string name="error_login">رقم غير معروف أو رمز خاطئ.</string>
     <string name="error_session">انتهت الجلسة. سجلي الخروج ثم ادخلي من جديد.</string>
+    <string name="library">المكتبة</string>
+    <string name="directory">دليل الخدمات</string>
+    <string name="search">ابحثي عن ورقة</string>
+    <string name="no_result">لا توجد نتائج.</string>
+    <string name="fictional">محتوى خيالي – غير مصادق عليه</string>
+    <string name="source">المصدر: %1$s</string>
+    <string name="reviewed">تاريخ المراجعة: %1$s</string>
+    <string name="evidence">مستوى الدليل: %1$s</string>
+    <string name="back_to_list">العودة إلى القائمة</string>
+    <string name="offline_copy">بدون اتصال: آخر نسخة محفوظة.</string>
+    <string name="all">الكل</string>
+    <string name="service_type">نوع الخدمة</string>
+    <string name="cost">التكلفة: %1$s</string>
+    <string name="verified">تم التحقق في %1$s</string>
+    <string name="call">اتصال</string>
+    <string-array name="service_types">
+        <item>طب الأورام</item>
+        <item>دعم نفسي</item>
+        <item>قانوني</item>
+        <item>الخصوبة</item>
+        <item>مالي</item>
+        <item>دعم من نساء عشن التجربة</item>
+        <item>أطراف اصطناعية وشعر مستعار</item>
+        <item>النقل</item>
+        <item>مساعدة الكنام</item>
+    </string-array>
 </resources>
