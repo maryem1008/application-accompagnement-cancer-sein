@@ -54,9 +54,9 @@ private fun Status(state: Loaded) {
 }
 
 @Composable
-fun Library() {
+fun Library(initialQuery: String = "") {
     var selected by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(initialQuery) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.library), style = MaterialTheme.typography.titleLarge)
         val id = selected

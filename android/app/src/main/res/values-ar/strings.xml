@@ -76,4 +76,75 @@
         <item>النقل</item>
         <item>مساعدة الكنام</item>
     </string-array>
+    <string name="health_space">فضاء الصحة</string>
+    <string name="my_journey">مساري</string>
+    <string name="checkins">المتابعة</string>
+    <string name="cancer_type">نوع السرطان</string>
+    <string name="care_phase">المرحلة</string>
+    <string name="diagnosis_period">منذ متى</string>
+    <string name="diagnosis_year">سنة التشخيص (اختياري)</string>
+    <string name="facility">مكان العلاج</string>
+    <string name="treatments">العلاجات</string>
+    <string name="fertility_interest">أريد معلومات حول الخصوبة</string>
+    <string name="fertility_fiches">عرض أوراق الخصوبة</string>
+    <string name="save">حفظ</string>
+    <string name="saved">تم الحفظ.</string>
+    <string name="today_effects">الأعراض بتاريخ %1$s</string>
+    <string name="save_checkin">حفظ المتابعة</string>
+    <string name="chart_title">عدد الأعراض في كل متابعة</string>
+    <string name="history">السجل</string>
+    <string name="no_effect">لا أعراض</string>
+    <string name="error_health_consent">الموافقة على المعطيات الصحية غير مفعّلة.</string>
+    <string-array name="cancer_types">
+        <item>الثدي</item>
+        <item>عنق الرحم</item>
+        <item>آخر</item>
+        <item>أفضّل عدم الإجابة</item>
+    </string-array>
+    <string-array name="care_phases">
+        <item>أفضّل عدم الإجابة</item>
+        <item>التشخيص</item>
+        <item>علاج جارٍ</item>
+        <item>بعد العلاج</item>
+        <item>المراقبة</item>
+        <item>هدأة المرض</item>
+        <item>عودة المرض</item>
+        <item>الرعاية التلطيفية</item>
+    </string-array>
+    <string-array name="periods">
+        <item>أقل من سنة</item>
+        <item>1 إلى 2 سنوات</item>
+        <item>3 إلى 5 سنوات</item>
+        <item>أكثر من 5 سنوات</item>
+        <item>أفضّل عدم الإجابة</item>
+    </string-array>
+    <string-array name="facilities">
+        <item>مستشفى عمومي</item>
+        <item>مصحة خاصة</item>
+        <item>بالخارج</item>
+        <item>أفضّل عدم الإجابة</item>
+    </string-array>
+    <string-array name="treatment_names">
+        <item>جراحة</item>
+        <item>إعادة بناء</item>
+        <item>علاج كيميائي</item>
+        <item>علاج بالأشعة</item>
+        <item>علاج هرموني</item>
+        <item>علاج موجّه</item>
+        <item>علاج مناعي</item>
+        <item>أفضّل عدم الإجابة</item>
+    </string-array>
+    <string-array name="effect_names">
+        <item>تعب</item>
+        <item>ألم</item>
+        <item>غثيان</item>
+        <item>تقيؤ</item>
+        <item>فقدان الشهية</item>
+        <item>أرق</item>
+        <item>هبّات ساخنة</item>
+        <item>تساقط الشعر</item>
+        <item>وذمة لمفية</item>
+        <item>اعتلال الأعصاب</item>
+        <item>تغيّر المزاج</item>
+    </string-array>
 </resources>

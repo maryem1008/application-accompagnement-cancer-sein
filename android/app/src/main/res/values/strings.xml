@@ -76,4 +76,75 @@
         <item>Transport</item>
         <item>Aide CNAM</item>
     </string-array>
+    <string name="health_space">Espace santé</string>
+    <string name="my_journey">Mon parcours</string>
+    <string name="checkins">Bilans</string>
+    <string name="cancer_type">Type de cancer</string>
+    <string name="care_phase">Étape</string>
+    <string name="diagnosis_period">Ancienneté</string>
+    <string name="diagnosis_year">Année du diagnostic (facultatif)</string>
+    <string name="facility">Structure</string>
+    <string name="treatments">Traitements</string>
+    <string name="fertility_interest">Je souhaite des informations sur la fertilité</string>
+    <string name="fertility_fiches">Voir les fiches sur la fertilité</string>
+    <string name="save">Enregistrer</string>
+    <string name="saved">Enregistré.</string>
+    <string name="today_effects">Effets ressentis le %1$s</string>
+    <string name="save_checkin">Enregistrer le bilan</string>
+    <string name="chart_title">Nombre d’effets par bilan</string>
+    <string name="history">Historique</string>
+    <string name="no_effect">aucun effet</string>
+    <string name="error_health_consent">L’accord santé n’est pas actif.</string>
+    <string-array name="cancer_types">
+        <item>Sein</item>
+        <item>Col de l’utérus</item>
+        <item>Autre</item>
+        <item>Je préfère ne pas répondre</item>
+    </string-array>
+    <string-array name="care_phases">
+        <item>Je préfère ne pas répondre</item>
+        <item>Diagnostic</item>
+        <item>Traitement en cours</item>
+        <item>Après traitement</item>
+        <item>Suivi</item>
+        <item>Rémission</item>
+        <item>Récidive</item>
+        <item>Soins palliatifs</item>
+    </string-array>
+    <string-array name="periods">
+        <item>Moins d’un an</item>
+        <item>1 à 2 ans</item>
+        <item>3 à 5 ans</item>
+        <item>Plus de 5 ans</item>
+        <item>Je préfère ne pas répondre</item>
+    </string-array>
+    <string-array name="facilities">
+        <item>Hôpital public</item>
+        <item>Clinique privée</item>
+        <item>À l’étranger</item>
+        <item>Je préfère ne pas répondre</item>
+    </string-array>
+    <string-array name="treatment_names">
+        <item>Chirurgie</item>
+        <item>Reconstruction</item>
+        <item>Chimiothérapie</item>
+        <item>Radiothérapie</item>
+        <item>Hormonothérapie</item>
+        <item>Thérapie ciblée</item>
+        <item>Immunothérapie</item>
+        <item>Je préfère ne pas répondre</item>
+    </string-array>
+    <string-array name="effect_names">
+        <item>Fatigue</item>
+        <item>Douleur</item>
+        <item>Nausées</item>
+        <item>Vomissements</item>
+        <item>Perte d’appétit</item>
+        <item>Insomnie</item>
+        <item>Bouffées de chaleur</item>
+        <item>Chute des cheveux</item>
+        <item>Lymphœdème</item>
+        <item>Neuropathie</item>
+        <item>Changements d’humeur</item>
+    </string-array>
 </resources>
