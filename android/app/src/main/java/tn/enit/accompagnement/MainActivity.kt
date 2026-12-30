@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Step { WELCOME, AGE, BLOCKED, SERVICE, SERVICE_REFUSED, HEALTH, SURVEY, SUMMARY, REGISTER, LOGIN, HOME, DATA, LIBRARY, DIRECTORY, HEALTH_SPACE, COMPANION }
+private enum class Step { WELCOME, AGE, BLOCKED, SERVICE, SERVICE_REFUSED, HEALTH, SURVEY, SUMMARY, REGISTER, LOGIN, HOME, DATA, LIBRARY, DIRECTORY, HEALTH_SPACE, COMPANION, STAFF }
 
 @Composable
 private fun App() {
@@ -55,7 +55,7 @@ private fun App() {
             Step.SURVEY -> Step.HEALTH
             Step.SUMMARY -> Step.SURVEY
             Step.REGISTER -> Step.SUMMARY
-            Step.LOGIN, Step.HOME -> Step.WELCOME
+            Step.LOGIN, Step.HOME, Step.STAFF -> Step.WELCOME
             Step.DATA, Step.LIBRARY, Step.DIRECTORY, Step.HEALTH_SPACE, Step.COMPANION -> Step.HOME
         }
     }
@@ -72,6 +72,7 @@ private fun App() {
                     Message(R.string.welcome)
                     Message(R.string.limits)
                     LanguageSwitch()
+                    TextButton({ step = Step.STAFF }) { Text(stringResource(R.string.staff_space)) }
                     Action(R.string.start) { step = Step.AGE }
                     TextButton({ step = Step.LOGIN }) { Text(stringResource(R.string.have_account)) }
                 }
@@ -127,6 +128,10 @@ private fun App() {
                 Step.COMPANION -> {
                     Companion(onDirectory = { step = Step.DIRECTORY })
                     Action(R.string.home_back) { step = Step.HOME }
+                }
+                Step.STAFF -> {
+                    Backoffice()
+                    Action(R.string.back) { step = Step.WELCOME }
                 }
                 Step.DIRECTORY -> {
                     Directory()

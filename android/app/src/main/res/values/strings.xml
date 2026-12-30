@@ -163,4 +163,16 @@
     <string name="delete_account">Demander la suppression de mon compte</string>
     <string name="delete_confirm">Votre demande sera traitée par le responsable des données. Toutes vos données personnelles seront alors supprimées.</string>
     <string name="deletion_pending">Demande de suppression en attente de traitement.</string>
+    <string name="staff_space">Espace équipe</string>
+    <string name="staff_login">Identifiant</string>
+    <string name="staff_password">Mot de passe</string>
+    <string name="staff_connect">Se connecter</string>
+    <string name="totp_code">Code à 6 chiffres</string>
+    <string name="requests">Demandes de suppression</string>
+    <string name="no_request">Aucune demande en attente.</string>
+    <string name="execute_deletion">Supprimer les données</string>
+    <string name="execute_confirm">Cette suppression est définitive.</string>
+    <string name="staff_refused">Identifiants ou code refusés.</string>
+    <string name="staff_locked">Trop d’essais. Réessayez plus tard.</string>
+    <string name="no_access">Votre rôle ne donne pas accès à cet écran.</string>
 </resources>

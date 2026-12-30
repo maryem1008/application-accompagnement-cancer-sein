@@ -36,6 +36,7 @@ DEMO_MODE = os.getenv("DEMO_MODE", "false").strip().lower() == "true"
 
 app = FastAPI(title="Application cancer du sein API", version="0.1.0")
 security = HTTPBearer(auto_error=False)
+LOGIN_FAILURES: dict[str, list[float]] = {}
 password_hasher = PasswordHasher()
 
 
@@ -456,17 +457,24 @@ def verify_sms_login_code(body: RegistrationVerify) -> dict:
 
 @app.post("/api/v1/staff-auth/login")
 def staff_login(body: StaffLogin) -> dict:
+    # Five wrong passwords block this login for 15 minutes (kept in memory).
+    failures = [t for t in LOGIN_FAILURES.get(body.login, []) if time.monotonic() - t < 900]
+    if len(failures) >= 5:
+        raise HTTPException(status_code=429, detail="Too many attempts, try again later")
     with db() as conn:
         row = conn.execute(
             "SELECT staff_id, password_hash, role, active, mfa_enabled FROM staff WHERE login = %s",
             (body.login,),
         ).fetchone()
     if not row or not row[3]:
+        LOGIN_FAILURES[body.login] = failures + [time.monotonic()]
         raise HTTPException(status_code=401, detail="Invalid credentials")
     try:
         password_hasher.verify(row[1], body.password)
     except Exception:
+        LOGIN_FAILURES[body.login] = failures + [time.monotonic()]
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    LOGIN_FAILURES.pop(body.login, None)
     if row[4]:
         challenge_id = secrets.token_urlsafe(32)
         with db() as conn:
@@ -757,3 +765,6 @@ app.include_router(companion_router)
 from backend.account import router as account_router  # noqa: E402
 
 app.include_router(account_router)
+from backend.backoffice import router as backoffice_router  # noqa: E402
+
+app.include_router(backoffice_router)

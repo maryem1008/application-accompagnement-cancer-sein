@@ -163,4 +163,16 @@
     <string name="delete_account">طلب حذف حسابي</string>
     <string name="delete_confirm">سيعالج مسؤول البيانات طلبكِ، ثم تُحذف جميع بياناتكِ الشخصية.</string>
     <string name="deletion_pending">طلب الحذف في انتظار المعالجة.</string>
+    <string name="staff_space">فضاء الفريق</string>
+    <string name="staff_login">اسم المستخدم</string>
+    <string name="staff_password">كلمة السر</string>
+    <string name="staff_connect">تسجيل الدخول</string>
+    <string name="totp_code">رمز من 6 أرقام</string>
+    <string name="requests">طلبات الحذف</string>
+    <string name="no_request">لا توجد طلبات في الانتظار.</string>
+    <string name="execute_deletion">حذف البيانات</string>
+    <string name="execute_confirm">هذا الحذف نهائي.</string>
+    <string name="staff_refused">البيانات أو الرمز مرفوضة.</string>
+    <string name="staff_locked">محاولات كثيرة. أعيدوا المحاولة لاحقاً.</string>
+    <string name="no_access">دوركم لا يسمح بالدخول إلى هذه الشاشة.</string>
 </resources>
