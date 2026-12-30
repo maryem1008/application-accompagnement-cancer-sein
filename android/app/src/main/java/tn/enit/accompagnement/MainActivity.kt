@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Step { WELCOME, AGE, BLOCKED, SERVICE, SERVICE_REFUSED, HEALTH, SURVEY, SUMMARY, REGISTER, LOGIN, HOME, DATA, LIBRARY, DIRECTORY, HEALTH_SPACE }
+private enum class Step { WELCOME, AGE, BLOCKED, SERVICE, SERVICE_REFUSED, HEALTH, SURVEY, SUMMARY, REGISTER, LOGIN, HOME, DATA, LIBRARY, DIRECTORY, HEALTH_SPACE, COMPANION }
 
 @Composable
 private fun App() {
@@ -43,7 +43,7 @@ private fun App() {
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(Session.token, step) {
         if (Session.token != null && (step == Step.REGISTER || step == Step.LOGIN)) step = Step.HOME
-        if (Session.token == null && (step == Step.HOME || step == Step.DATA || step == Step.LIBRARY || step == Step.DIRECTORY || step == Step.HEALTH_SPACE)) step = Step.WELCOME
+        if (Session.token == null && (step == Step.HOME || step == Step.DATA || step == Step.LIBRARY || step == Step.DIRECTORY || step == Step.HEALTH_SPACE || step == Step.COMPANION)) step = Step.WELCOME
     }
     BackHandler(enabled = step != Step.WELCOME && step != Step.HOME) {
         step = when (step) {
@@ -54,7 +54,7 @@ private fun App() {
             Step.SUMMARY -> Step.SURVEY
             Step.REGISTER -> Step.SUMMARY
             Step.LOGIN, Step.HOME -> Step.WELCOME
-            Step.DATA, Step.LIBRARY, Step.DIRECTORY, Step.HEALTH_SPACE -> Step.HOME
+            Step.DATA, Step.LIBRARY, Step.DIRECTORY, Step.HEALTH_SPACE, Step.COMPANION -> Step.HOME
         }
     }
     val gradient = Brush.verticalGradient(listOf(Color(0xFFFFF1F7), Color(0xFFE9E0FF)))
@@ -104,7 +104,9 @@ private fun App() {
                 Step.REGISTER -> Registration(healthAccepted, surveyAccepted)
                 Step.LOGIN -> Login()
                 Step.HOME -> {
+                    CompanionSync()
                     Message(R.string.home_title)
+                    Action(R.string.companion) { step = Step.COMPANION }
                     if (healthAllowed()) Action(R.string.health_space) { step = Step.HEALTH_SPACE }
                     Action(R.string.library) { libraryQuery = ""; step = Step.LIBRARY }
                     Action(R.string.directory) { step = Step.DIRECTORY }
@@ -117,6 +119,10 @@ private fun App() {
                 }
                 Step.HEALTH_SPACE -> {
                     Health(onFertility = { libraryQuery = "Fertilité"; step = Step.LIBRARY })
+                    Action(R.string.home_back) { step = Step.HOME }
+                }
+                Step.COMPANION -> {
+                    Companion(onDirectory = { step = Step.DIRECTORY })
                     Action(R.string.home_back) { step = Step.HOME }
                 }
                 Step.DIRECTORY -> {

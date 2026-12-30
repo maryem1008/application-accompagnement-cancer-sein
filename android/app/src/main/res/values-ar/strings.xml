@@ -147,4 +147,14 @@
         <item>اعتلال الأعصاب</item>
         <item>تغيّر المزاج</item>
     </string-array>
+    <string name="companion">المرافق</string>
+    <string name="companion_notice">أنا لست طبيباً ولا خدمة طوارئ. أبحث فقط في بطاقات المكتبة.</string>
+    <string name="need_help">أحتاج إلى المساعدة</string>
+    <string name="help_title">لستِ وحدكِ. اتصلي بمن يساعدكِ الآن.</string>
+    <string name="your_message">رسالتكِ</string>
+    <string name="send">إرسال</string>
+    <string name="reply_distress">تجدين موارد المساعدة أدناه.</string>
+    <string name="reply_medical">لا يمكنني تقديم تشخيص أو جرعة. اسألي فريقكِ الطبي.</string>
+    <string name="reply_none">لم أجد بطاقة مناسبة. يمكن للدليل أن يوجّهكِ.</string>
+    <string name="rate">قيّمي هذا الرد</string>
 </resources>

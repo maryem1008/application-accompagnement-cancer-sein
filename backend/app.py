@@ -748,3 +748,9 @@ def close_deletion_request(request_id: str, body: DeletionClose, staff: dict = D
                 raise HTTPException(status_code=403, detail="Data steward role required")
             raise HTTPException(status_code=404, detail="Open deletion request not found")
     return {"request_id": request_id, "status": "Closed", "executed_by": staff["staff_id"], "outcome": body.outcome}
+
+
+# Imported last: companion.py reuses the helpers above.
+from backend.companion import router as companion_router  # noqa: E402
+
+app.include_router(companion_router)

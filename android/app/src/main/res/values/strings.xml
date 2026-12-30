@@ -147,4 +147,14 @@
         <item>Neuropathie</item>
         <item>Changements d’humeur</item>
     </string-array>
+    <string name="companion">Compagnon</string>
+    <string name="companion_notice">Je ne suis ni un médecin ni un service d’urgence. Je cherche seulement dans les fiches de la bibliothèque.</string>
+    <string name="need_help">J’ai besoin d’aide</string>
+    <string name="help_title">Vous n’êtes pas seule. Contactez une aide maintenant.</string>
+    <string name="your_message">Votre message</string>
+    <string name="send">Envoyer</string>
+    <string name="reply_distress">Les ressources d’aide sont affichées ci-dessous.</string>
+    <string name="reply_medical">Je ne peux pas donner de diagnostic ni de dose. Demandez à votre équipe soignante.</string>
+    <string name="reply_none">Je n’ai pas trouvé de fiche. L’annuaire peut vous orienter.</string>
+    <string name="rate">Notez cette réponse</string>
 </resources>
