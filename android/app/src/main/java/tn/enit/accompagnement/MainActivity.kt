@@ -27,6 +27,8 @@ private val Colors = lightColorScheme(
 )
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(localized(newBase))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { MaterialTheme(colorScheme = Colors) { App() } }
@@ -69,6 +71,7 @@ private fun App() {
                 Step.WELCOME -> {
                     Message(R.string.welcome)
                     Message(R.string.limits)
+                    LanguageSwitch()
                     Action(R.string.start) { step = Step.AGE }
                     TextButton({ step = Step.LOGIN }) { Text(stringResource(R.string.have_account)) }
                 }
@@ -131,6 +134,7 @@ private fun App() {
                 }
                 Step.DATA -> {
                     MyData()
+                    Privacy()
                     Action(R.string.home_back) { step = Step.HOME }
                 }
             }

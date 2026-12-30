@@ -41,8 +41,8 @@ suspend fun send(method: String, base: String, path: String, body: JSONObject?, 
 suspend fun post(base: String, path: String, body: JSONObject, token: String? = null): JSONObject =
     JSONObject(send("POST", base, path, body, token))
 
-private val ageBands = listOf("18–29", "30–39", "40–49", "50–59", "60+")
-private val languages = listOf("French", "MSA", "Darija", "Mixed")
+val ageBands = listOf("18–29", "30–39", "40–49", "50–59", "60+")
+val languages = listOf("French", "MSA", "Darija", "Mixed")
 val governorates = listOf(
     "11" to "Tunis", "12" to "Ariana", "13" to "Ben Arous", "14" to "Manouba", "21" to "Nabeul",
     "22" to "Zaghouan", "23" to "Bizerte", "31" to "Béja", "32" to "Jendouba", "33" to "Le Kef",

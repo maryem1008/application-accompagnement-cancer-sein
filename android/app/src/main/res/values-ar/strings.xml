@@ -157,4 +157,10 @@
     <string name="reply_medical">لا يمكنني تقديم تشخيص أو جرعة. اسألي فريقكِ الطبي.</string>
     <string name="reply_none">لم أجد بطاقة مناسبة. يمكن للدليل أن يوجّهكِ.</string>
     <string name="rate">قيّمي هذا الرد</string>
+    <string name="my_profile">ملفي</string>
+    <string name="export_data">تصدير بياناتي</string>
+    <string name="exported">تم حفظ الملف.</string>
+    <string name="delete_account">طلب حذف حسابي</string>
+    <string name="delete_confirm">سيعالج مسؤول البيانات طلبكِ، ثم تُحذف جميع بياناتكِ الشخصية.</string>
+    <string name="deletion_pending">طلب الحذف في انتظار المعالجة.</string>
 </resources>

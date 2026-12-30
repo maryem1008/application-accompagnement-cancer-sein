@@ -157,4 +157,10 @@
     <string name="reply_medical">Je ne peux pas donner de diagnostic ni de dose. Demandez à votre équipe soignante.</string>
     <string name="reply_none">Je n’ai pas trouvé de fiche. L’annuaire peut vous orienter.</string>
     <string name="rate">Notez cette réponse</string>
+    <string name="my_profile">Mon profil</string>
+    <string name="export_data">Exporter mes données</string>
+    <string name="exported">Fichier enregistré.</string>
+    <string name="delete_account">Demander la suppression de mon compte</string>
+    <string name="delete_confirm">Votre demande sera traitée par le responsable des données. Toutes vos données personnelles seront alors supprimées.</string>
+    <string name="deletion_pending">Demande de suppression en attente de traitement.</string>
 </resources>

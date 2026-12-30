@@ -754,3 +754,6 @@ def close_deletion_request(request_id: str, body: DeletionClose, staff: dict = D
 from backend.companion import router as companion_router  # noqa: E402
 
 app.include_router(companion_router)
+from backend.account import router as account_router  # noqa: E402
+
+app.include_router(account_router)
