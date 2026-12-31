@@ -184,4 +184,19 @@
     <string name="none_choice">لا شيء</string>
     <string name="handled_by">مسندة إلى %1$s</string>
     <string name="resolution_delay">حُلّت خلال %1$d دقيقة</string>
+    <string name="field_title">العنوان</string>
+    <string name="field_topic">الموضوع</string>
+    <string name="field_text">النص</string>
+    <string name="field_source">المصدر</string>
+    <string name="field_name">اسم الخدمة</string>
+    <string name="field_service">نوع الخدمة</string>
+    <string name="field_phone">الهاتف (وهمي)</string>
+    <string name="verification">طريقة التحقق</string>
+    <string name="add_item">إضافة</string>
+    <string name="edit_verify">تعديل وتحقق</string>
+    <string name="new_version">نسخة جديدة</string>
+    <string name="approve">اعتماد</string>
+    <string name="retire">سحب</string>
+    <string name="stale">لم يتم التحقق منذ أكثر من 12 شهراً</string>
+    <string name="admin_failed">تعذّر التنفيذ. تحققوا من الحقول والاتصال.</string>
 </resources>

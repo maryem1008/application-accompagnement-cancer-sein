@@ -711,14 +711,14 @@ def list_library(
     params.extend((limit, offset))
     with db() as conn:
         rows = conn.execute(
-            "SELECT content_id,title,topic,language,content_version,is_fictional FROM kb_items WHERE "
+            "SELECT content_id,title,topic,language,content_version,is_fictional,expiry_date FROM kb_items WHERE "
             + " AND ".join(filters)
             + " ORDER BY language,title,content_id LIMIT %s OFFSET %s",
             params,
         ).fetchall()
     items = []
     for row in rows:
-        item = dict(zip(("content_id", "title", "topic", "language", "content_version", "is_fictional"), row))
+        item = dict(zip(("content_id", "title", "topic", "language", "content_version", "is_fictional", "expiry_date"), row))
         item["demo_only"] = bool(item["is_fictional"] and DEMO_MODE)
         item["display_notice"] = "CONTENU FICTIF — DÉMONSTRATION UNIQUEMENT; ne pas utiliser comme conseil médical." if item["demo_only"] else None
         items.append(item)

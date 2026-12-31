@@ -75,12 +75,14 @@ fun Backoffice() {
                 attempt {
                     token = post(api, "/api/v1/staff-auth/totp/verify", JSONObject().put("code", code), preauth)
                         .getString("access_token")
-                    if (staffRole(token!!) != "Safety reviewer") load()
+                    if (staffRole(token!!) == "Data steward") load()
                 }
             }, Modifier.fillMaxWidth(), enabled = code.length == 6) { Text(stringResource(R.string.verify)) }
             TextButton({ preauth = null; code = ""; error = null }) { Text(stringResource(R.string.cancel)) }
         } else if (staffRole(token!!) == "Safety reviewer") {
             SafetyQueue(token!!)
+        } else if (staffRole(token!!) in listOf("Content team", "Clinical reviewer")) {
+            ContentAdmin(token!!, staffRole(token!!))
         } else {
             requests?.let { list ->
                 Text(stringResource(R.string.requests), style = MaterialTheme.typography.titleMedium)

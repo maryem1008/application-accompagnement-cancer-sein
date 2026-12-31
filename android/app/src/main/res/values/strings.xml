@@ -184,4 +184,19 @@
     <string name="none_choice">Aucun</string>
     <string name="handled_by">Attribuée à %1$s</string>
     <string name="resolution_delay">Résolue en %1$d min</string>
+    <string name="field_title">Titre</string>
+    <string name="field_topic">Sujet</string>
+    <string name="field_text">Texte</string>
+    <string name="field_source">Source</string>
+    <string name="field_name">Nom du service</string>
+    <string name="field_service">Type de service</string>
+    <string name="field_phone">Téléphone (fictif)</string>
+    <string name="verification">Vérification</string>
+    <string name="add_item">Ajouter</string>
+    <string name="edit_verify">Modifier et vérifier</string>
+    <string name="new_version">Nouvelle version</string>
+    <string name="approve">Approuver</string>
+    <string name="retire">Retirer</string>
+    <string name="stale">Non vérifié depuis plus de 12 mois</string>
+    <string name="admin_failed">Action refusée. Vérifiez les champs et la connexion.</string>
 </resources>

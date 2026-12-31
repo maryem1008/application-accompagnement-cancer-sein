@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -154,7 +156,7 @@ private fun Answer(entry: Entry, api: String, onDirectory: () -> Unit) {
                             rating = n
                         }
                     }
-                }, Modifier.weight(1f)) { Text(if (n <= rating) "★" else "☆") }
+                }, Modifier.weight(1f).semantics { contentDescription = "$n / 5" }) { Text(if (n <= rating) "★" else "☆") }
             }
         }
     }

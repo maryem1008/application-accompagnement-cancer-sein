@@ -16,7 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
-private data class Loaded(val json: String? = null, val offline: Boolean = false, val failed: Boolean = false)
+private data class Loaded(val json: String? = null, val offline: Boolean = false, val failed: Boolean = false, val date: String? = null)
 
 /** Public content only (directory and fiches): the last answer is kept for offline reading. */
 @Composable
@@ -28,17 +28,27 @@ private fun cached(path: String): Loaded {
         val store = context.getSharedPreferences("public_cache", Context.MODE_PRIVATE)
         state = try {
             val json = send("GET", api, path, null, Session.token)
-            store.edit().putString(path, json).apply()
+            store.edit().putString(path, json).putString("date:$path", java.time.LocalDate.now().toString()).apply()
             Loaded(json)
         } catch (e: ApiError) {
             if (e.status == 404) store.edit().remove(path).apply()
             Loaded(failed = true)
         } catch (e: Exception) {
             val old = store.getString(path, null)
-            Loaded(old, offline = old != null, failed = old == null)
+            val valid = old?.let(::withoutExpired)
+            Loaded(valid, offline = valid != null, failed = valid == null, date = store.getString("date:$path", null))
         }
     }
     return state
+}
+
+/** An expired fiche stays hidden offline too. */
+private fun withoutExpired(json: String): String? {
+    val today = java.time.LocalDate.now().toString()
+    fun valid(item: JSONObject) = item.isNull("expiry_date") || item.getString("expiry_date") >= today
+    if (!json.trimStart().startsWith("[")) return json.takeIf { valid(JSONObject(it)) }
+    val all = JSONArray(json)
+    return JSONArray((0 until all.length()).map { all.getJSONObject(it) }.filter(::valid)).toString()
 }
 
 private fun objects(json: String): List<JSONObject> {
@@ -49,7 +59,7 @@ private fun objects(json: String): List<JSONObject> {
 @Composable
 private fun Status(state: Loaded) {
     if (state.json == null && !state.failed) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (state.offline) Text(stringResource(R.string.offline_copy))
+    if (state.offline) Text(stringResource(R.string.offline_copy) + state.date?.let { " ($it)" }.orEmpty())
     if (state.failed) Text(stringResource(R.string.error_network), color = MaterialTheme.colorScheme.error)
 }
 
