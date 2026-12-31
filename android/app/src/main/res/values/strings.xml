@@ -175,4 +175,13 @@
     <string name="staff_refused">Identifiants ou code refusés.</string>
     <string name="staff_locked">Trop d’essais. Réessayez plus tard.</string>
     <string name="no_access">Votre rôle ne donne pas accès à cet écran.</string>
+    <string name="safety_queue">File des alertes</string>
+    <string name="no_alert">Aucune alerte.</string>
+    <string name="event_status">Statut</string>
+    <string name="action_taken">Action menée</string>
+    <string name="referral_outcome">Résultat de l’orientation</string>
+    <string name="referral_org">Orientée vers</string>
+    <string name="none_choice">Aucun</string>
+    <string name="handled_by">Attribuée à %1$s</string>
+    <string name="resolution_delay">Résolue en %1$d min</string>
 </resources>

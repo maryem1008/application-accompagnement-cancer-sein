@@ -175,4 +175,13 @@
     <string name="staff_refused">البيانات أو الرمز مرفوضة.</string>
     <string name="staff_locked">محاولات كثيرة. أعيدوا المحاولة لاحقاً.</string>
     <string name="no_access">دوركم لا يسمح بالدخول إلى هذه الشاشة.</string>
+    <string name="safety_queue">قائمة التنبيهات</string>
+    <string name="no_alert">لا توجد تنبيهات.</string>
+    <string name="event_status">الحالة</string>
+    <string name="action_taken">الإجراء</string>
+    <string name="referral_outcome">نتيجة التوجيه</string>
+    <string name="referral_org">وُجّهت إلى</string>
+    <string name="none_choice">لا شيء</string>
+    <string name="handled_by">مسندة إلى %1$s</string>
+    <string name="resolution_delay">حُلّت خلال %1$d دقيقة</string>
 </resources>
